@@ -8,13 +8,14 @@
 #include <linux/cpumask.h>
 #include <linux/ktime.h>
 #include <linux/completion.h>
+#include "../rb_mutex/rb_mutex.h"
+#include <linux/kthread.h>
 
 struct sched_param {
     int sched_priority;
 };
 
-static struct rt_mutex test_lock;
-DEFINE_SPINLOCK(time_measure_lock);
+static struct rb_mutex test_lock;
 static struct task_struct *task_l, *task_h, *task_m;
 static ktime_t h_block_start_time;
 static ktime_t h_lock_acquire_time;
@@ -29,12 +30,15 @@ int low_prio_thread(void *data)
 
     pr_alert("rtmutex L: START, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
     
-    rt_mutex_lock(&test_lock);
+    if (rb_mutex_lock(&test_lock) == RB_MUTEX_DEADLOCK_ERR) {
+        pr_alert("rb_mutex L: Deadlock detected, exiting!\n");
+        return 0;
+    }
     pr_alert("rtmutex L: GOT rtmutex, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
     
     // 通知主线程L已经获得锁
     complete(&l_has_lock);
-    msleep(20);
+    msleep(10);
     // 持续运行一段时间，让M线程有机会运行
     for (i = 0; i < 5000000; i++) {
         if (i % 1000000 == 0) {
@@ -45,11 +49,9 @@ int low_prio_thread(void *data)
         __asm__ volatile("" : : : "memory");
     }
     
-    rt_mutex_unlock(&test_lock);
-    pr_alert("rtmutex L: RELEASE rtmutex, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
-    schedule();
-
-    for (i = 0; i < 5000000; i++) {
+    rb_mutex_unlock(&test_lock);
+ //   usleep_range(10,20);
+        for (i = 0; i < 5000000; i++) {
         if (i % 1000000 == 0) {
             pr_alert("rtmutex L: iteration=%d, current prio: %d, normal_prio: %d\n",
                     i, current->prio, current->normal_prio);
@@ -71,15 +73,15 @@ int mid_prio_thread(void *data)
     pr_alert("rtmutex M: START, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);    
     msleep(10);
     // 持续运行一段时间，不需要锁
-    for (i = 0; i < 1000000000; i++) {
-        if (i % 100000000 == 0) {
+    for (i = 0; i < 10000000; i++) {
+        if (i % 1000000 == 0) {
             pr_alert("rtmutex M: iteration=%d, prio: %d, normal_prio: %d\n", i, current->prio, current->normal_prio);
+        }
+        if(i==7000002){
+            pr_alert("rtmutex M: IMINSCHD\n");
         }
         // 做一些计算工作
         __asm__ volatile("" : : : "memory");
-        if(i == 500000000){
-            schedule();
-        }
     }
     
     pr_alert("rtmutex M: END, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
@@ -94,28 +96,26 @@ int high_prio_thread(void *data)
     
     pr_alert("rtmutex H: START, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
     
-    spin_lock(&time_measure_lock);
     // 记录开始尝试获取锁的时间
     h_block_start_time = ktime_get();
     pr_alert("rtmutex H: Attempting to acquire lock at time: %lld ns\n", ktime_to_ns(h_block_start_time));
-    if(!rt_mutex_trylock(&test_lock)){//确保能记录H第一次试图获取锁的时间
-        spin_unlock(&time_measure_lock);
+    
+    if (rb_mutex_lock(&test_lock) == RB_MUTEX_DEADLOCK_ERR) {
+        pr_alert("rb_mutex H: Deadlock detected, exiting!\n");
+        return 0;
     }
-    rt_mutex_lock(&test_lock);
+    
     // 记录获得锁的时间
     h_lock_acquire_time = ktime_get();
-    pr_alert("###\n");
     pr_alert("rtmutex H: GOT rtmutex, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
     pr_alert("rtmutex H: Acquired lock at time: %lld ns\n", ktime_to_ns(h_lock_acquire_time));
-    pr_alert("###\n");
+    
     // 计算阻塞时间
     ktime_t block_duration = ktime_sub(h_lock_acquire_time, h_block_start_time);
     pr_alert("rtmutex H: Block duration: %lld ns (%lld us)\n", 
-            ktime_to_ns(block_duration), ktime_to_ns(block_duration) / 1000);
-    rt_mutex_unlock(&test_lock);
-    pr_alert("rtmutex H: RELEASE rtmutex, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
-    spin_unlock(&time_measure_lock);
+             ktime_to_ns(block_duration), ktime_to_ns(block_duration) / 1000);
     
+    rb_mutex_unlock(&test_lock);
     pr_alert("rtmutex H: END, prio: %d, normal_prio: %d\n", current->prio, current->normal_prio);
     return 0;
 }
@@ -124,10 +124,10 @@ static int __init rtmutex_test_init(void)
 {
     pr_info("rtmutex test module loaded\n");
     struct sched_param sp;
-    sp.sched_priority = 25;
+    sp.sched_priority = 80;
     sched_setscheduler_nocheck(current, SCHED_FIFO, &sp);
 
-    rt_mutex_init(&test_lock);
+    rb_mutex_init(&test_lock);
     init_completion(&l_has_lock);
 
     // 创建低优先级线程L
@@ -152,6 +152,8 @@ static int __init rtmutex_test_init(void)
     kthread_bind(task_m, 0); // 绑定到CPU 0
     wake_up_process(task_m);
     
+    
+    
     // 创建高优先级线程H
     task_h = kthread_create(high_prio_thread, NULL, "high_prio_thread");
     if (IS_ERR(task_h)) {
@@ -169,6 +171,81 @@ static void __exit rtmutex_test_exit(void)
     pr_info("rtmutex test module unloaded\n");
 }
 
-module_init(rtmutex_test_init);
-module_exit(rtmutex_test_exit);
+// ===================== rb_mutex 死锁检测测试 =====================
+static struct rb_mutex mutexA, mutexB;
+static struct task_struct *task1, *task2;
+
+int thread1_fn(void *data)
+{
+    pr_alert("[DLTEST] T1: locking mutexA\n");
+    rb_mutex_lock(&mutexA);
+    pr_alert("[DLTEST] T1: locked mutexA, sleeping...\n");
+    msleep(100);
+
+    pr_alert("[DLTEST] T1: trying to lock mutexB (should deadlock)\n");
+    if (rb_mutex_lock(&mutexB) == RB_MUTEX_DEADLOCK_ERR) {
+        pr_alert("[DLTEST] T1: Deadlock detected by rb_mutex!\n");
+    } else {
+        pr_alert("[DLTEST] T1: locked mutexB (unexpected)\n");
+        rb_mutex_unlock(&mutexB);
+    }
+    rb_mutex_unlock(&mutexA);
+    return 0;
+}
+
+int thread2_fn(void *data)
+{
+    pr_alert("[DLTEST] T2: locking mutexB\n");
+    rb_mutex_lock(&mutexB);
+    pr_alert("[DLTEST] T2: locked mutexB, sleeping...\n");
+    msleep(100);
+
+    pr_alert("[DLTEST] T2: trying to lock mutexA (should deadlock)\n");
+    if (rb_mutex_lock(&mutexA) == RB_MUTEX_DEADLOCK_ERR) {
+        pr_alert("[DLTEST] T2: Deadlock detected by rb_mutex!\n");
+    } else {
+        pr_alert("[DLTEST] T2: locked mutexA (unexpected)\n");
+        rb_mutex_unlock(&mutexA);
+    }
+    rb_mutex_unlock(&mutexB);
+    return 0;
+}
+
+static int __init rb_mutex_deadlock_test_init(void)
+{
+    pr_info("[DLTEST] rb_mutex deadlock test module loaded\n");
+    rb_mutex_init(&mutexA);
+    rb_mutex_init(&mutexB);
+
+    task1 = kthread_run(thread1_fn, NULL, "rbm_t1");
+    task2 = kthread_run(thread2_fn, NULL, "rbm_t2");
+    return 0;
+}
+
+static void __exit rb_mutex_deadlock_test_exit(void)
+{
+    pr_info("[DLTEST] rb_mutex deadlock test module unloaded\n");
+    pr_info("[DLTEST] Total deadlocks detected: %d\n", rb_mutex_get_deadlock_count());
+}
+
+// 合并统一入口/出口
+static int __init rb_mutex_user_init(void)
+{
+    int ret = 0;
+    // 原有rtmutex测试
+    ret = rtmutex_test_init();
+    // 死锁测试
+    rb_mutex_deadlock_test_init();
+    return ret;
+}
+
+static void __exit rb_mutex_user_exit(void)
+{
+    rtmutex_test_exit();
+    rb_mutex_deadlock_test_exit();
+    pr_info("[DLTEST] Total deadlocks detected: %d\n", rb_mutex_get_deadlock_count());
+}
+
+module_init(rb_mutex_user_init);
+module_exit(rb_mutex_user_exit);
 MODULE_LICENSE("GPL"); 
