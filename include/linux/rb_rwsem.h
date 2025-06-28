@@ -1,7 +1,7 @@
 #ifndef RB_RWSEM_H
 #define RB_RWSEM_H
 
-#include "../rb_mutex/rb_mutex.h"
+#include "rb_mutex.h"
 
 struct rb_rwsem {
     struct rb_mutex lock;      // 保护内部状态

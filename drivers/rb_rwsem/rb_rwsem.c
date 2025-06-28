@@ -1,4 +1,5 @@
 #include "rb_rwsem.h"
+#include <linux/module.h>
 
 void rb_rwsem_init(struct rb_rwsem *sem) {
     rb_mutex_init(&sem->lock);

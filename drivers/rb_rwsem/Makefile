@@ -1,9 +1,7 @@
-obj-m := rb_rwmutex.o
+obj-$(CONFIG_RB_RWSEM) += rb_rwsem.o
 
 KDIR := /lib/modules/$(shell uname -r)/build
 PWD  := $(shell pwd)
-
-EXTRA_CFLAGS += -I$(PWD)/../rb_mutex
 
 all:
 	$(MAKE) -C $(KDIR) M=$(PWD) modules

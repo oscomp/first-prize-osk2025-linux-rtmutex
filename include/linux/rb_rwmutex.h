@@ -1,7 +1,7 @@
 #ifndef RB_RWMUTEX_H
 #define RB_RWMUTEX_H
 
-#include "../rb_mutex/rb_mutex.h"
+#include "rb_mutex.h"
 
 struct rb_rwmutex {
     struct rb_mutex lock;      // 保护内部状态

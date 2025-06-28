@@ -1,4 +1,5 @@
 #include "rb_rwmutex.h"
+#include <linux/module.h>
 
 void rb_rwmutex_init(struct rb_rwmutex *rw) {
     rb_mutex_init(&rw->lock);
