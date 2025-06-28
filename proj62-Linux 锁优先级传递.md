@@ -500,11 +500,44 @@ project2210132-239331
 
 ## 7. 时延测试程序的介绍与使用
 
+主要思想是用spinlock保证高优先级线程获取锁和记录时间之间不被打断。
 
+* 变量声明：
 
-### 7.1 评估时延测试程序的正确性
+``` c
+DEFINE_SPINLOCK(time_measure_lock);
+static ktime_t h_block_start_time;
+static ktime_t h_lock_acquire_time;
+```
 
+* 在高优先级线程中的应用：
 
+``` c
+int high_prio_thread(void *data)
+{
+    //省略代码
+
+    spin_lock(&time_measure_lock);
+    // 记录开始尝试获取锁的时间
+    h_block_start_time = ktime_get();
+    pr_alert("rbmutex H: Attempting to acquire lock at time: %lld ns\n", ktime_to_ns(h_block_start_time));
+    if(!rb_mutex_trylock(&test_lock)){//记录H第一次试图获取锁的时间，测试程序的设计确保高优先级线程第一次上锁必失败
+        spin_unlock(&time_measure_lock);
+    }
+    rb_mutex_lock(&test_lock);//这里线程会睡眠，直到获得锁
+    // 记录获得锁的时间，高优先级线程获取锁后理应一直运行，故此处不适用锁
+    h_lock_acquire_time = ktime_get();
+
+    //省略代码
+
+    // 计算阻塞时间
+    ktime_t block_duration = ktime_sub(h_lock_acquire_time, h_block_start_time);
+    pr_alert("rbmutex H: Block duration: %lld ns (%lld us)\n", 
+            ktime_to_ns(block_duration), ktime_to_ns(block_duration) / 1000);
+    
+    //省略代码
+} 
+```
 
 ## 8. rbmutex的实现过程与细节
 
@@ -1281,7 +1314,69 @@ void rb_rwsem_up_write(struct rb_rwsem *sem) {
 
 ## 11. 内核宏开关的实现过程与细节
 
+* 源文件存放在drivers/文件夹下，好处是对makefile的修改简单。源文件的头文件放在/include/linux下，
+  这样测试程序便可以方便的包含锁的头文件。直接使用`#include <linux/rb_mutex.h>`即可。
 
+* 然后创建并修改drivers/Kconfig，新建与drivers并列的menu。在配置内核时，将锁设置为编译进内核。
+
+* **rb_mutex**:
+
+```ABAP
+config RB_MUTEX
+        tristate "RB Mutex Support"
+        depends on MODULES
+        help
+          This enables support for RB Mutex, a custom mutex implementation
+          that can be used as an alternative to rt_mutex.
+
+          If you want to compile it as a module, say M here.
+          If you want to compile it into the kernel, say Y here.
+          If you don't want to compile it, say N here.
+
+          If unsure, say N.
+```
+
+* **rb_rwmutex**:
+
+```ABAP
+config RB_RWMUTEX
+        tristate "RB Read-Write Mutex Support"
+        depends on MODULES
+        help
+          This enables support for RB Read-Write Mutex, a custom read-write
+          mutex implementation that can be used as an alternative to rwlock.
+
+          If you want to compile it as a module, say M here.
+          If you want to compile it into the kernel, say Y here.
+          If you don't want to compile it, say N here.
+
+          If unsure, say N.
+```
+
+* **rb_rwsem**:
+
+```ABAP
+config RB_RWSEM
+        tristate "RB Read-Write Semaphore Support"
+        depends on MODULES
+        helpa
+          This enables support for RB Read-Write Semaphore, a custom read-write
+          semaphore implementation that can be used as an alternative to rwsem.
+
+          If you want to compile it as a module, say M here.
+          If you want to compile it into the kernel, say Y here.
+          If you don't want to compile it, say N here.
+
+          If unsure, say N. 
+```
+
+
+
+![根目录](./img/根目录.png) 
+
+
+
+![子目录](./img/子目录.png)	
 
 ## 12. 创新点
 
@@ -1317,13 +1412,7 @@ void rb_rwsem_up_write(struct rb_rwsem *sem) {
 
 - 支持递归锁检测和死锁链路的详细输出，便于复杂场景下的调试
 
-  
-
-### 12.2 时延测试程序
-
-
-
-### 12.3 内核宏开关设计
+ 
 
 
 
