@@ -1,23 +1,6 @@
-![14.彩色中英文左右](./img/14.彩色中英文左右.jpg)
-
-
-
-
-增量开发说明要说明
-
-做ppt讲解搭配视频配字幕：功能一二三序号:+名字测试（标注已完成），创新一二三，录视频需要停顿进行展示
+![14.彩色中英文左右](.\img\14.彩色中英文左右.jpg)
 
 红黑树结构体那一块链表参考文档记得贴
-
-设计数据结构
-
-第三第四阶段和项目总体方案要根据实际完成情况改
-
-创新点和rbmutex锁实现细节处的扩展成员各自完成
-
-情况说明需要改，根据参赛文档
-
-视频测试结果（时延区别）
 
 项目仓库文件树
 
@@ -39,38 +22,36 @@
 
 - 实现rwlock、rwsem、mutex的优先级继承支持
 - 通过内核宏开关优先级继承相关特性
+- 提供与原生锁的时延对比结果
 
 **具体内容**包括：
 
-1. 完成OpenEuler安装与配置，更换4.19.325内核
-2. 设计并实现支持优先级继承的内核互斥锁，保证高优先级线程等待低优先级线程持有锁时，能自动提升持有者优先级，防止优先级反转
-3. 基于互斥锁，完成支持优先级继承的读写锁，实现多读单写场景下高优先级写者能提升所有持有读锁线程的优先级
-4. 基于互斥锁，完成支持优先级继承的读写信号量，实现多读单写场景下高优先级写者能提升所有持有读信号量线程的优先级
-5. 在加锁操作中集成死锁检测和递归加锁防护，检测到死锁或递归加锁时返回错误码并输出详细日志
-6. 在解锁操作中检测未配对解锁，非持有者解锁时输出警告日志并拒绝解锁操作
-7. 所有加锁/解锁接口返回错误码，便于上层感知和处理各种异常情况
-8. 通过内核宏开关灵活启用或关闭优先级继承特性，支持性能对比和按需部署
-9. 编写详细的内核测试用例，验证优先级继承、死锁检测和健壮性，日志输出直观展示优先级变化过程
-10. 记录开发过程中的设计思路、技术难点和心得体会
+- 1. 设计并实现支持优先级继承的内核互斥锁
+- 2. 基于互斥锁，实现读写锁，继承该互斥锁的优先级继承特性
+- 3. 基于互斥锁，实现支持优先级继承的读写信号量
+- 4. 实现死锁检测与递归加锁防护功能，检测到死锁或递归加锁时返回错误码并输出详细日志
+- 5. 实现解锁保护，非锁持有者无法解锁
+- 6. 内部自定义异常码，留出调试接口
+- 7. 实现基于宏的配置菜单选项，支持性能对比和按需部署
+- 8. 实现完备的测试用例集，验证功能完备性。
 
 基于以上内容，对项目目标进行拆分，我们需要在项目中完成以下功能：
 
 | 目标编号 |                           目标内容                           |
 | :------: | :----------------------------------------------------------: |
-|    1     | 设计并实现支持优先级继承的内核互斥锁（rb_mutex），包括数据结构与基本接口 |
-|    2     | 在rb_mutex中集成递归优先级继承机制，确保锁链上的优先级正确传递 |
-|    3     |    实现rb_mutex的死锁检测功能，支持递归检测和详细日志输出    |
+|    1     | 设计并实现支持优先级继承的内核互斥锁（rb_mutex） |
+|    2     | 在rb_mutex中实现基于递归的多级优先级继承机制 |
+|    3     |    实现基于rb_mutex的死锁检测功能，支持递归检测和详细日志输出    |
 |    4     |  设计并实现基于rb_mutex的读写锁（rb_rwmutex），支持多读单写  |
-|    5     | 完善rb_mutex和rb_rwmutex的内核模块导出接口，便于外部模块调用 |
-|    6     | 编写详细的内核日志，记录锁操作、优先级继承、死锁检测等关键事件 |
+|    5     | 完善rb_mutex和rb_rwmutex的内核模块导出接口 |
+|    6     | 丰富调试信息输出内容，记录锁操作、优先级继承、死锁检测等关键事件节点 |
 |    7     | 设计并实现互斥锁和读写锁的单元测试用例，覆盖优先级继承和死锁场景 |
-|    8     | 编写Makefile，实现rb_mutex、rb_rwmutex及测试模块的自动化编译与依赖管理 |
-|    9     |  优化锁的性能，减少锁竞争和内存分配开销，提升内核模块稳定性  |
+|    8     | 实现rb_mutex、rb_rwmutex及测试模块的自动化编译与依赖管理 |
+|    9     | 优化锁的性能，减少锁竞争和内存分配开销，提升内核模块稳定性  |
 |    10    | 撰写项目技术文档，详细说明锁机制设计、优先级继承、死锁检测等实现原理 |
-|    11    | 总结测试结果，分析优先级继承和死锁检测在实际场景下的表现与改进空间 |
-|    12    | 梳理开发流程与经验，整理到Github仓库，便于开源发布和团队协作 |
+|    11   | 梳理开发流程与经验，整理到Github仓库，便于开源发布和团队协作 |
 
-### 2.2 完成情况（初赛）
+### 2.2 完成情况（初赛）（*标注至小节编号，反映在内容中，不单列表格）*
 
 | 预期功能编号 | 完成情况 |                         预期功能说明                         |
 | :----------: | -------- | :----------------------------------------------------------: |
@@ -87,24 +68,21 @@
 |      11      | 已完成   | 测试结果分析发现部分场景下优先级继承链过长，提出了优化建议，并总结了死锁检测的适用边界。 |
 |      12      | 已完成   | 将开发流程、遇到的问题及解决方案整理到Github后续也整理到了Gitlab，便于团队交流和后续开源发布。 |
 
-### 2.3 后续目标
-
-1. 支持递归锁/可重入锁：扩展 rb_mutex，使同一线程可多次加锁，提升灵活性。
-2. 性能与统计分析：增加锁竞争、死锁次数等运行时统计，便于性能调优和问题定位。
-3. 多核优化：针对SMP环境优化自旋和唤醒策略，提升多核并发性能。
-4. 丰富测试与可视化：补充极端并发/嵌套/优先级变化等测试场景，并考虑开发可视化工具展示锁依赖和死锁链路。
-5. 开源推广与社区反馈：整理文档、发布开源，收集实际应用反馈，持续优化实现。
-
 
 
 ## 3. 背景调研
 
 ​	优先级翻转是指**高优先级任务因等待低优先级任务占用的共享资源而被阻塞**，同时**中等优先级任务抢占低优先级任务**，导致高优先级任务无法及时执行的现象
 
-![](./img/优先级翻转.png)
+<div style="text-align:center">
+  <img src="./img/优先级翻转.png" alt="图示" width="1000">
+  <br>
+  <em>图 3.1 优先级翻转</em>
+</div>
 
-​	优先级翻转在嵌入式系统、实时操作系统（RTOS）或企业级服务器等多任务环境中，任务（线程/进程）通常被赋予不同的优先级，以确保关键任务能够优先获得 CPU 资源。例如，汽车 ECU、工业控制、航空航天等场景中，某些任务（如安全控制、紧急响应）必须以最高优先级及时执行
-​	然而，在实际系统运行中，任务之间往往需要通过互斥锁（mutex）等同步机制来保护共享资源。此时，如果高优先级任务需要访问被低优先级任务占用的资源，就可能发生优先级翻转现象
+
+​	&emsp;&emsp;优先级翻转在嵌入式系统、实时操作系统（RTOS）或企业级服务器等多任务环境中，任务（线程/进程）通常被赋予不同的优先级，以确保关键任务能够优先获得 CPU 资源。例如，汽车 ECU、工业控制、航空航天等场景中，某些任务（如安全控制、紧急响应）必须以最高优先级及时执行
+​	&emsp;&emsp;然而，在实际系统运行中，任务之间往往需要通过互斥锁（mutex）等同步机制来保护共享资源。此时，如果高优先级任务需要访问被低优先级任务占用的资源，就可能发生优先级翻转现象
 
 - 低优先级任务先获得资源并占用锁；
 
@@ -114,9 +92,14 @@
 
 - 结果是高优先级任务被“反转”成最低优先级，严重影响系统实时性和响应能力。
 
-<img src="./img/翻转示意图.png" alt="image-20250628152134335"  />
+<div style="text-align:center">
+  <img src="./img/翻转示意图.png" alt="图示" width="800">
+  <br>
+  <em>图 3.2 优先级翻转示意图</em>
+</div>
 
-**图例说明:**
+
+**图2.3.2图例说明:**
 
 1. **t3 先运行并占用资源**
 
@@ -139,32 +122,57 @@
    由于 t1 被阻塞，调度器让 t2 继续执行。此时，t3（低优先级）无法获得 CPU，无法释放资源，t1（高优先级）也无法继续执行
 
 6. **只有 t2 执行完，t3 才能运行，t1 才能继续**
-
-​	只有等到 t2 执行完毕，t3 才能获得 CPU，释放资源，t1 才能继续执行。
+   只有等到 t2 执行完毕，t3 才能获得 CPU，释放资源，t1 才能继续执行。
 
 **现有解决方案：**
 
-1. 优先级继承协议（Priority Inheritance Protocol, PIP）
+- 1. **优先级继承协议（Priority Inheritance Protocol, PIP）**
 
-   当高优先级任务（如 t1）被低优先级任务（如 t3）占用的锁阻塞时，t3 临时“继承”t1 的高优先级，直到它释放锁为止。这样可以防止中优先级任务（如 t2）抢占 t3，确保 t3 能尽快运行并释放资源，从而让 t1 尽快获得锁继续执行
+   &emsp;&emsp;当高优先级任务（如 t1）被低优先级任务（如 t3）占用的锁阻塞时，t3 临时“继承”t1 的高优先级，直到它释放锁为止。这样可以防止中优先级任务（如 t2）抢占 t3，确保 t3 能尽快运行并释放资源，从而让 t1 尽快获得锁继续执行
+**存在的问题**
+  - 调度链传递延迟：
+    如果存在锁链（A 等待 B，B 等待 C），需要逐层递归传播优先级。
+  - 任务优先级恢复开销：
+    必须检查是否有其他锁还需要继承，动态计算 effective priority。
+  - 频繁优先级变动可能影响调度确定性：
+    特别在多级锁继承时，导致调度日志（trace）更难预测。
 
-2. 优先级天花板协议（Priority Ceiling Protocol, PCP）
+- 2. **优先级天花板协议（Priority Ceiling Protocol, PCP）**
 
-   为每个资源分配一个“优先级天花板”，等于所有可能访问该资源的任务中的最高优先级。任务在获得资源时，临时提升到该天花板优先级，直到释放资源。这样可以彻底避免优先级翻转和死锁
+   &emsp;&emsp;为每个资源分配一个“优先级天花板”，等于所有可能访问该资源的任务中的最高优先级。任务在获得资源时，临时提升到该天花板优先级，直到释放资源。这样可以彻底避免优先级翻转和死锁
+  **存在的问题**
+  - 过度优先级提升：
+    如果高优先级任务很少实际需要该锁，也会导致持锁者占用 CPU 超越实际需求，抢占其他更紧急任务。
 
-3. 禁止中间优先级任务抢占（禁抢占区）
+  - 静态分析成本：
 
-   在关键资源被低优先级任务占用期间，临时禁止中间优先级任务抢占 CPU，直到资源释放
+    必须在系统设计时就知道哪些任务会访问哪些资源，并精确计算天花板。
 
-   
+  - 灵活性差：
 
-## 3. 方案设计与分析
+    对动态添加任务、资源映射变化不友好。
+- 3. **禁止中间优先级任务抢占（禁抢占区）**
 
-### 3.1 算法设计
+   &emsp;&emsp;在关键资源被低优先级任务占用期间，临时禁止中间优先级任务抢占 CPU，直到资源释放
+  - 严重破坏调度确定性：
 
-#### 3.1.1 优先级继承
+    若关键区执行较长，会拖延所有高优先级任务，造成调度延迟。
 
-​	为了解决上述问题，操作系统内核引入了优先级传递（继承）机制。其核心思想是：当高优先级任务被低优先级任务持有的资源阻塞时，低优先级任务临时“继承”高优先级，直到释放资源。这样可以确保资源持有者尽快运行，及时释放资源，避免高优先级任务被“反转”阻塞
+  - 设计粒度要求极高：
+
+    只能用于极短、确定性很强的代码段，否则违反硬实时时限。
+
+  - 在多核上只屏蔽本核调度，高优先级任务在其他 CPU 上还是可以运行（除非禁中断+禁调度）。
+
+&emsp;&emsp;基于如上分析可知，在 Linux 中采用优先级继承（PIP），是因为它能在锁竞争时仅对持锁低优先级任务临时提升优先级，有效防止优先级翻转，同时避免像优先级天花板那样带来不必要的全局优先级提升，更适合动态、多任务、可扩展的系统场景。
+
+## 4. 方案设计与分析
+
+### 4.1 算法设计
+
+#### 4.1.1 优先级继承
+
+​	&emsp;&emsp;在linux系统的RT补丁中，操作系统内核引入了优先级传递（继承）机制。其核心思想是：当高优先级任务被低优先级任务持有的资源阻塞时，低优先级任务临时“继承”高优先级，直到释放资源。这样可以确保资源持有者尽快运行，及时释放资源，避免高优先级任务被“反转”阻塞
 
 ```markdown
 	H 请求被 L 占用的资源
@@ -173,9 +181,17 @@
 	L 恢复原优先级，H 获取资源继续执行
 ```
 
-​	更系统地说，优先级传递是**通过动态调整任务优先级，解决资源竞争引发的阻塞问题**，本质是优先级继承的实现方式。其核心是**将高优先级任务的优先级“传递”给低优先级任务**，确保资源持有者尽快执行
+​	&emsp;&emsp;更系统地说，优先级传递是**通过动态调整任务优先级，解决资源竞争引发的阻塞问题**，本质是优先级继承的实现方式。其核心是**将高优先级任务的优先级“传递”给低优先级任务**，确保资源持有者尽快执行
 
-​	![](./img/image-20250624174324909.png)	**图例说明:**
+<div style="text-align:center">
+  <img src="./img/image-20250624174324909.png" alt="图示" width="1200">
+  <br>
+  <em>图 4.1.1 优先级翻转示意图</em>
+</div>
+
+
+
+**图3.1.1图例说明:**
 
 > 1. L持有B
 > 2. M持A→请求B(阻塞)
@@ -193,40 +209,38 @@
 * **多级优先级继承的动态传递**
 
   * 需要实现优先级继承链来作为通道传递优先级
-    `H阻塞在M持有的资源A→M继承H优先级→M阻塞在L持有的资源B→L继承M优先级（间接继承H）`
+    &emsp;&emsp;H阻塞在M持有的资源A→M继承H优先级→M阻塞在L持有的资源B→L继承M优先级（间接继承H）
   * 优先级继承**可递归传递**，直至资源持有链的源头
 * **避免死锁与优先级翻转的保障**
 
   * **防死锁设计**：
-    资源请求顺序为**单向依赖链**（M需A→B，H需A，L需B），无循环等待（如“H等A，M等B，L等A”）
+    &emsp;&emsp;资源请求顺序为**单向依赖链**（M需A→B，H需A，L需B），无循环等待（如“H等A，M等B，L等A”）
 
   * **防翻转设计:**
-    通过继承机制，资源持有者（L/M）**临时获得阻塞者的高优先级**，避免被中优先级任务抢占（若无继承，TaskM可能抢占TaskL导致H无限等待）
+    &emsp;&emsp;通过继承机制，资源持有者（L/M）**临时获得阻塞者的高优先级**，避免被中优先级任务抢占（若无继承，TaskM可能抢占TaskL导致H无限等待）
 * **恢复优先级的精准时机**
 
   * **释放资源后立即恢复**
-    仅当低优先级任务持有高优先级任务所需资源时，才暂时提升其优先级
-    一旦资源释放，阻塞链断裂，继承理由即消失。此时若延迟恢复优先级，将违反设计初衷
-    避免“伪高优先级”任务持续占用CPU；防止优先级错位引发二次翻转； 最小化高优先级传播范围；保障资源分配公平性
+    &emsp;&emsp;仅当低优先级任务持有高优先级任务所需资源时，才暂时提升其优先级
+    &emsp;&emsp;一旦资源释放，阻塞链断裂，继承理由即消失。此时若延迟恢复优先级，将违反设计初衷
+    &emsp;&emsp;避免“伪高优先级”任务持续占用CPU；防止优先级错位引发二次翻转； 最小化高优先级传播范围；保障资源分配公平性
 
 
+#### 4.1.2 优先级继承链(PI Chain)
 
-#### 3.1.2 优先级继承链(PI Chain)
-
-​	在实际系统中，任务可能嵌套持有**多个锁，或多个高优先级任务同时等待同一资源**。此时，优先级需要递归、树状地传递，形成**“优先级继承链”**
-​	优先级继承链通过**动态构建阻塞关系的拓扑结构**，实现优先级沿资源依赖路径的递归传播，从根本上优化嵌套阻塞场景的实时性。其需要核心实现的为以下三点：
-
+​	&emsp;&emsp;在实际系统中，任务可能嵌套持有**多个锁，或多个高优先级任务同时等待同一资源**。此时，优先级需要递归、树状地传递，形成  **“优先级继承链”**
+​	&emsp;&emsp;优先级继承链通过**动态构建阻塞关系的拓扑结构**，实现优先级沿资源依赖路径的递归传播，从根本上优化嵌套阻塞场景的实时性。其需要核心实现的为以下三点：
 1. **树状优先级传播**：
 
-   当任务形成多级阻塞链（如P5→P4→P3→P2→P1）或树形结构（如P6和P5同时阻塞于P2），PI Chain将链顶（最高优先级任务）的优先级**反向传播至所有下游持有者**。例如P2需继承直接阻塞者P3、P4、P6中的最高优先级，并递归传递至P1，确保整条依赖路径上的任务均以不低于链顶的优先级执行
+   &emsp;&emsp;当任务形成多级阻塞链（如P5→P4→P3→P2→P1）或树形结构（如P6和P5同时阻塞于P2），PI Chain将链顶（最高优先级任务）的优先级**反向传播至所有下游持有者**。例如P2需继承直接阻塞者P3、P4、P6中的最高优先级，并递归传递至P1，确保整条依赖路径上的任务均以不低于链顶的优先级执行
 
 2. **消除中优先级干扰**：
 
-   通过强制提升阻塞链中所有资源持有者的临时优先级，彻底避免中优先级任务抢占资源持有者（如图中TaskM抢占TaskL的情况），从而打破“高优任务被中优任务间接阻塞”的翻转逻辑
+   &emsp;&emsp;通过强制提升阻塞链中所有资源持有者的临时优先级，彻底避免中优先级任务抢占资源持有者（如图中TaskM抢占TaskL的情况），从而打破“高优任务被中优任务间接阻塞”的翻转逻辑
 
 3. **动态依赖维护**：
 
-   内核通过**红黑树管理阻塞队列**，实时跟踪任务间的等待关系（如Linux的`pi_waiters`），确保新增阻塞任务时优先级继承立即更新。结合原子操作（如`cmpxchg`）实现无锁化优先级提升，最小化传播延迟，满足硬实时系统的死线约束
+   &emsp;&emsp;内核通过**红黑树管理阻塞队列**，实时跟踪任务间的等待关系（如Linux的`pi_waiters`），确保新增阻塞任务时优先级继承立即更新。结合原子操作（如`cmpxchg`）实现无锁化优先级提升，最小化传播延迟，满足硬实时系统的死线约束
 
    ```c
         → L3 → P3
@@ -275,14 +289,74 @@
      - **P2（持有L5）执行临界区 → 释放L5**
      - **P2优先级恢复**：回退至原始值 40
      - **P6获取L5 → 执行任务 → 释放L5**
+### 4.2 功能设计
+#### 4.2.1 基于双红黑树的mutex设计
+##### 基于mutex的等待者队列红黑树设计
+​	&emsp;&emsp;通过3.1.1节可知，实现优先级继承链需要引入一个队列结构，用以存储等待mutex变量的任务，该队列结构需要满足以下功能：
+- 1. 实现基本的对任务信息的增删改查功能
+- 2. 当发生优先级传递时，能够快速找出优先级最高的任务
+- 3. 维护以及完成上述工作时的开销应尽可能的低
 
-### 3.2 结构体设计
+​	&emsp;&emsp;红黑树为最宜实现上述需求的数据结构，在完成上述功能时红黑树具有以下优势：
+- 在需要插入、查找、删除的场景下时间复杂度都是 O(log n)
+- 在插入时维护了有序性，树的最左子节点为最大\最小节点，寻找时间复杂度为O(1)，符合功能需求Ⅱ
+- 内核中已有成熟的`rbtree`，数据结构成熟、轻量
+
+​	&emsp;&emsp;构建红黑树维护任务队列信息，该红黑树以某个`mutex`量为主体，对锁的等待者进行记录，在当前锁持有者释放锁时能够快速的唤醒最高优先级被阻塞者，实现了单个`mutex`下的优先级继承功能。
+#####  基于task的最高优先级等待者队列红黑树设计
+​	&emsp;&emsp;通过3.1.2节可知，3.1.1节所模拟的单级优先级继承在实际应用场景中是罕见的，在真正的嵌入式RT环境中，一个进程通常会持有多个互斥锁，而这多个锁又有各自的等待者队列，当计算最终的持有者优先级时，就需要遍历每把锁的内容，因而引出了**优先级合并问题**。
+&emsp;&emsp;**优先级合并问题**发生在持有多个锁的任务继承与恢复优先级时，在原先的单级优先级传递下，每发生一次优先级传递、阻塞者会主动向上传递优先级，这使得在合并场景下任务能够成功的继承到最高优先级。但是当当前任务释放最高优先级`mutex`、试图恢复优先级时，原先的恢复结构会导致任务直接恢复到原始优先级，而非当前持有锁的次高优先级，从而引发优先级翻转。
+
+&emsp;&emsp;所以在这个场景下需要引入一个有序数据结构，用来存储某个任务当前持有锁的信息，用以在优先级恢复时恢复到正确的优先级。该数据结构需要具备以下功能。
+- 1. 实现基本的对锁的增删改查功能
+- 2. 发生优先级恢复时，尽快找到恢复后阻塞优先级最高的锁
+- 3. 维护数据结构以及完成上述工作的开销应尽可能的低
+
+&emsp;&emsp;类比mutex红黑树，可以发现两个需求的相似性，进而引出第二棵红黑树，从而构建出双红黑树结构，该红黑树的功能如下：
+- 1. 存储当前任务持有锁，支持增删改查
+- 2. 快速查找阻塞任务优先级最高的锁
+- 3. 具备自维护性，维护成本低
+
+&emsp;&emsp;通过双红黑树结构，可以以较低的开销实现多锁场景下的优先级继承，同时它也将作为实现优先级合并与优先级恢复的支柱结构
+#### 4.2.2 基于自旋锁的等待唤醒结构
+&emsp;&emsp;自旋锁是一种轻量级的，用于短临界区的互斥锁，它具有以下特性
+ - 1. 当试图持锁但锁被占有时，当前进程忙等
+ - 2. 轻量且适合多核结构
+ - 3. 使用场景应尽可能短
+
+&emsp;&emsp;因以上特性，自旋锁不可作为`rb_mutex`的核心等待逻辑，仅用于保护`rb_mutex`的临界资源，确保多核场景下`rb_mutex`的内部变量仅能由一个cpu进行修改，避免读写者问题。`rb_mutex`的核心等待机制由等待队列实现，通过Linux提供的接口函数`prepare_to_wait()`来进行休眠与调度
+#### 4.2.3 基于哈希表的task_struct映射结构
+
+&emsp;&emsp;原生内核下的`task_struct`并不具有`original_prio`字段，无法记录线程的基础优先级，进而不支持优先级恢复机制，为了解决这一问题，`rb_mutex`引入了一个用于记录线程信息的哈希表，将任务的`task_struct*`指针作为key，自定义的`task_info`作为value，将用于实现优先级继承所需的额外数据结构存储在`task_info`当中,当需要访问`task_struct`的额外字段时可以通过哈希直接以O(1)的复杂度访问。
+&emsp;&emsp;该映射结构同样可用于多锁场景下的优先级合并中，由单一任务持有的锁的红黑树将定义在该映射结构中，为优先级合并功能模块提供支持。另一方面该映射结构没有修改内核原生的`task_struct`结构体，保证了原生内核的稳定性与安全性。
+
+#### 4.2.4  开放的调试接口
+&emsp;&emsp;通过/proc接口动态化的调试代码，使得测试的次数、方式可控化，并以/proc命令打印额外信息如当前持锁状态、当前任务状态等，实现测试果的直观化与可视化。
+#### 4.2.5 基于宏的内核配置选项
+
+&emsp;&emsp;为提升锁机制的灵活性与可维护性，rb_mutex、rb_rwmutex、rb_rwsem 等模块均引入了基于宏的内核配置选项。例如，Kconfig设置宏开关，可以在编译阶段灵活启用或关闭优先级继承链、死锁检测等功能模块。
+
+&emsp;&emsp;设计需要在各自的 Makefile 中通过 obj-$(CONFIG_XXX) 控制模块编译与链接，确保未启用时不会引入无关代码；所有相关功能点均以 #ifdef CONFIG_XXX 条件编译包裹，保证功能裁剪的彻底性和运行时零开销。
+
+#### 4.2.6 读写者锁
+
+&emsp;&emsp;rb_rwmutex 作为一种支持多读单写的同步原语，采用了读写者锁的设计思想。其核心机制在于允许多个读者同时持有锁，但写者必须独占锁资源。
+
+&emsp;&emsp;设计通过组合 rb_mutex 实现写锁的互斥性，并通过原子计数器或链表管理当前活跃的读者。当第一个读者加锁时，会获取写锁，最后一个读者解锁时释放写锁，从而保证写操作的原子性和一致性。
+
+#### 4.2.7 读写信号量
+
+&emsp;&emsp;rb_rwsem 作为一种支持优先级继承的读写信号量，扩展了传统信号量的功能，允许多个读者或单个写者对资源进行同步访问。
+
+&emsp;&emsp;在实现上，rb_rwsem 维护了读者和写者的等待队列，并通过优先级继承机制动态调整持锁线程的优先级。加锁时，读者和写者根据当前锁状态和优先级策略分别进入相应队列，写者需等待所有读者释放后方可获得锁。
+
+### 4.3 主要结构体设计
 
 - **rb_mutex**：
 
   互斥锁的核心结构，记录当前持有者、等待队列（红黑树，按优先级排序）、自旋锁保护内部状态，以及等待队列用于阻塞/唤醒
 
-  - 需要有**自旋锁**或其他同步手段，保护自身状态在多核/并发环境下的安全
+  - 通过**自旋锁**或其他同步手段，保护自身状态在多核/并发环境下的安全
   - 需要有一个**等待队列**，保存所有等待该锁的任务。为了支持优先级继承，队列应能按**优先级排序(红黑树)**
   - 可扩展字段：如锁的唯一标识、调试信息、统计信息
 
@@ -308,67 +382,71 @@
   - 需有集合结构（如红黑树）管理该任务持有的所有锁，支持递归继承和死锁检测
   - 可扩展字段：如统计信息、调试辅助、全局哈希表节点
 
-### 3.3 项目总体方案
 
-​	本项目旨在为Linux内核实现**优先级继承链**机制，解决内核锁的优先级翻转问题，并通过**内核宏开关**灵活控制相关特性
 
-#### 	3.3.1 模块开发思路
+## 5. 开发计划与工作重要进展
+### 5.1总体概览
+
+&emsp;&emsp;​	本项目基于Linux原生内核实现了**优先级继承链**机制，解决了实时场景下内核锁的优先级翻转问题，并通过**内核宏开关**模块化配置功能
+
+#### 	5.1.1 开发思路
 
 ​			核心目标：设计通用的优先级继承链机制，保证实时系统的确定性和响应性
 
-​			统一框架：分析并抽象mutex、rwmutex、rwsem共性，构建统一的优先级继承与链式传递框架，支持多层次锁依赖关系
+​			统一框架：分析并抽象`mutex`、`rwmutex`、`rwsem`共性，构建统一的优先级继承与链式传递框架，支持多层次锁依赖关系
 
 ​			可配置性：通过内核宏开关灵活启用/关闭优先级继承链特性，便于不同场景下的适配和调试
 
-#### 	3.3.2 测试验证方法
+#### 	5.1.2 测试与验证
 
-​			mutex优先级继承验证：运行`rb_mutex_user`模块，验证基本优先级继承功能
+​			mutex优先级继承验证：验证基本优先级继承功能
 
-​			rwmutex优先级继承验证：运行`rb_rwmutex_user`测试脚本，检验读写锁场景下的优先级传递
+​			rwmutex优先级继承验证：检验读写锁场景下的优先级传递
 
-​			rwsem优先级继承验证：使用`rb_rwsem_user`s模块进行压力测试，确保信号量场景下的继承链有效
+​			rwsem优先级继承验证：确保信号量场景下的继承链有效
 
 ​			内核宏开关配置：在.config文件中设置CONFIG_RT_PI_CHAIN选项，控制优先级继承链机制的启用
 
-​			死锁检测验证：在`rb_mutex_user`中主动构造死锁场景，观察内核日志中死锁检测和链路追踪的详细输出
+​			死锁检测验证：主动构造死锁场景，观察内核日志中死锁检测和链路追踪的详细输出
+
+### 5.2 开发计划与工作预期
+
+&emsp;&emsp;**开发的流程参考标准内核开发流程**：
+
+ <div style="text-align:center">
+  <img src="./img/开发流程图.png" alt="图示" width="1600">
+  <br>
+  <em>图 5.2.1 开发流程图</em>
+</div>
 
 
 
-## 4. 开发计划与工作重要进展
 
-**开发的流程参考标准内核开发流程**：
+#### 5.2.1 第一阶段 Linux发行版本与开发环境配置 
 
- 
-
-![开发流程图](.\img\开发流程图.png)
-
-### 4.1 第一阶段 环境配置和内核更换 
-
-* 使用了 openEuler 便于项目成果要**合入 openEuler 主线**，因为 openEuler 具备企业级特性和活跃社区
-* 更换了 4.19.325 内核 是**为了保证代码与 openEuler 主线兼容**，满足了企业级稳定性和社区集成要求且**符合赛题**4.19版本要求
+* 项目成果需要**合入 openEuler 主线**
+* 更换了 4.19.325 内核 保证代码与 **openEuler 主线**兼容，满足了企业级稳定性和社区集成要求且**符合赛题**4.19版本要求
 
 > 详细步骤参考**附录19.1**
 
 
 
-### 4.2 第二阶段 调研分析
+#### 5.2.2 第二阶段 理论知识分析
 
-- 调研了内核锁优先级机制的理论基础，理解优先级继承、优先级翻转等核心概念及其在实时系统中的重要性
+- 调研内核锁优先级机制的理论基础，理解优先级继承、优先级翻转等核心概念及其在实时系统中的重要性
 
-- 深入分析了 Linux 内核 rtmutex 的实现，重点关注双红黑树数据结构在高效管理等待队列和优先级传递中的作用，以及核心加解锁流程和优先级链递归调整机制
+- 深入分析 Linux 内核RT patch补丁中 rtmutex 的实现，重点关注双红黑树数据结构在高效管理等待队列和优先级传递中的作用，以及核心加解锁流程和优先级链递归调整机制
 
-- 对比研究了 mutex、rwmutex、rwsem 等多种内核同步原语的特性，包括互斥、读写分离、优先级继承、休眠与自旋优化等机制，为后续设计提供理论和实现参考
+- 对比研究 mutex、rwmutex、rwsem 等多种内核同步原语的特性，包括互斥、读写分离、优先级继承、休眠与自旋优化等机制，为后续设计提供理论和实现参考
 
 > 详细内核源码调研参考**附录19.2**
 
 
+#### 5.2.3 第三阶段 rbmutex基础模块开发
 
+- 设计并优化互斥锁核心数据结构，明确任务、优先级及优先级继承状态的管理方式
 
-### 4.3 第三阶段 编写测试程序进行rbmutex的模块开发
-
-* 设计并优化互斥锁核心数据结构，明确任务、优先级及优先级继承状态的管理方式
-
-- 实现基于红黑树的等待队列，支持按优先级高效插入、删除和批量唤醒，提升锁竞争场景下的性能
+-  实现基于红黑树的等待队列，支持按优先级高效插入、删除和批量唤醒，提升锁竞争场景下的性能
 
 - 集成优先级继承机制，实现锁持有者优先级的动态提升与递归传播，确保高优先级任务及时获得资源
 
@@ -378,9 +456,9 @@
 
 
 
-### 4.4 第四阶段 扩展实现读写锁（信号量）并编写内核宏开关进行主线集成
+#### 5.2.4 第四阶段 扩展实现基于rbmutex的读写锁（信号量）并编写内核宏开关进行主线集成
 
-* 在互斥锁基础上扩展数据结构，支持读写锁和信号量等多种同步原语，提升通用性
+-  在互斥锁基础上扩展数据结构，支持读写锁和信号量等多种同步原语，提升通用性
 
 - 优化读锁获取与释放流程，实现无写锁时的快速获取和批量唤醒，提升读多写少场景下的性能
 
@@ -392,89 +470,27 @@
 
 
 
-## 5. 仓库文件树概览
+## 6. 功能实现
 
-```plaintext
-project2210132-239331
-├── Final_Report
-├── RAG_bge                 //检索增强文件配置
-│   ├── BgeSearchModule.py
-│   ├── bge_config.json
-│   ├── bge_test_hit.py
-│   └── how_to_finetune.md
-├── RAG_evaluate            //检索增强模型评估
-│   └── how_to_evaluate_retrieval.md
-├── RAG_tfidf               //TF-IDF模型
-│   ├── tfidf_config.json
-│   ├── tfidf_hit.py
-│   └── tfidf_train.py
-├── README.md
-├── UI_communication        //可视化界面代码编写
-│   ├── ui.py
-│   ├── ui_rag.py
-│   └── ui_ver2.py
-├── dataset                 //数据集
-│   ├── output.jsonl
-│   ├── output20000.csv
-│   ├── output20000.jsonl
-│   ├── processed_output_with_q.jsonl
-│   └── processed_output_with_q_old.jsonl
-├── dataset_build           //构建数据集
-│   ├── BuildTrainDataModule.py
-│   ├── build_dataset.py
-│   ├── clean_to_chunks.py
-│   ├── delete_pream.py
-│   ├── filter_by_filetype.py
-│   ├── how_to_build_dataset.md
-│   ├── process_markdown.py
-│   └── sample_build_config.json
-├── dev_docs
-│   ├── 00_Prepare.md
-│   ├── 01_Research.md
-│   └── 02_Methods.md
-├── four_layer_test_hit.py
-├── pgSQL
-│   ├── bge_test_hit.py
-│   └── save_data_to_postgre.py
-├── pic
-│   ├── Pro.png
-│   ├── Process.png
-│   ├── hit_acc.png
-│   ├── system_workload1.png
-│   ├── system_workload2.png
-│   └── ustc.png
-├── three_layer_test_hit.py
-├── two_layer_test_hit.py
-└── vectorize               //测试模型向量化加载
-│   ├── desirial.py
-│   └── vectorize.py
-├── README.md               //实验文档
-├── four_layer_test_hit.py  //嵌套多层检索的尝试
-├── three_layer_test_hit.py
-└── two_layer_test_hit.py
-```
+### 6.1 rbmutex优先级继承链实现
 
+#### 6.1.1 任务信息结构体与链路管理
 
+- 每个任务都维护一份独立的任务信息结构体`struct rb_task_info`，用于记录与**锁相关的调度信息**
 
-## 6. PI Chain设计与实现思路
+- `original_prio` 字段**保存任务的原始优先级**，便于后续优先级恢复
 
-### 6.1 任务信息结构体与链路管理
+- `waiting_on` 字段指向当前任务正在等待的` mutex`，实现任务间的依赖链路
 
-- 每个任务都维护一份独立的任务信息结构体（struct rb_task_info），用于记录与**锁相关的调度信息**
+- 所有任务通过**全局哈希表**与 rb_task_info 结构体关联
 
-- original_prio 字段**保存任务的原始优先级**，便于后续优先级恢复
-
-- waiting_on 字段指向当前任务正在等待的 mutex，实现任务间的依赖链路
-
-- 所有任务通过**全局哈希表**（如 rb_task_table）与其 rb_task_info 结构体关联，便于快速检索和管理优先级继承链
-
-### 6.2 优先级继承链的核心机制
+#### 6.1.2 优先级继承链
 
 - 当高优先级任务请求一个被低优先级任务持有的 mutex 时，系统会触发优先级继承机制
 
 - 继承链通过 rb_task_info->waiting_on 字段串联，形成任务依赖的链式结构，实现优先级的递归传递
 
-**优先级提升的核心逻辑如下：**
+**核心函数`propagate_priority`逻辑如下：**
 
 - 检查并记录持有者的原始优先级（仅首次提升时保存）
 
@@ -484,64 +500,96 @@ project2210132-239331
 
 - 若持有者本身也在等待其他 mutex，则递归向上继续传递优先级，直至链路尽头
 
- 这种递归传递机制，确保了**多级锁依赖场景**下，所有链路上的资源持有者都能及时获得高优先级，避免优先级反转
+ &emsp;&emsp;这种递归传递机制，确保了**多级锁依赖场景**下，所有链路上的资源持有者都能及时获得高优先级，避免优先级反转
 
-### 6.3 优先级恢复机制
+```c
+function propagate_priority(owner, new_prio):
+    info = ensure_task_info(owner)
+    
+    if info.original_prio < 0:
+        // 首次被提升，记录原始优先级
+        info.original_prio = owner.prio
+
+    effective = get_effective_inherited_prio(info)
+    effective = min(effective, new_prio) if effective > 0 else new_prio
+
+    if owner.prio > effective:
+        owner.prio = effective
+        print("inherit priority to", owner.name, "=", effective)
+
+    // 如果 owner 还在等待另一个锁，把继承继续传下去
+    if info.waiting_on and info.waiting_on.owner:
+        propagate_priority(info.waiting_on.owner, effective)
+```
+ <div style="text-align:center">
+  <em> 6.1.2 优先级传递核心伪代码</em>
+</div>
+
+
+
+#### 6.1.3 优先级恢复
 
 **当 mutex 被释放时，系统会调用优先级恢复逻辑：**
 
 - 仅当任务的优先级曾被提升（original_prio 有效）时，才恢复为原始优先级，防止误降
+- restore_priority() 只在确认不再阻塞任何任务后（task_still_blocking_others 返回 false）且持有锁集合 held_locks 已经空，才会真正降回 original_prio。
 
 - 恢复后，清空 original_prio 字段，准备下一次继承
 
 - 该机制保证了优先级提升仅在必要时生效，资源释放后系统调度公平性得以恢复
+``` 
+function restore_priority(task):
+    info = get_task_info(task)
+    if info is NULL:
+        return
 
-
-
-## 7. 时延测试程序的介绍与使用
-
-主要思想是用spinlock保证高优先级线程获取锁和记录时间之间不被打断。
-
-* 变量声明：
-
-``` c
-DEFINE_SPINLOCK(time_measure_lock);
-static ktime_t h_block_start_time;
-static ktime_t h_lock_acquire_time;
+    if info.original_prio >= 0 and task.prio != info.original_prio:
+        task.prio = info.original_prio
+        info.original_prio = -1
+        log("restore", task.name, "to original prio", task.prio)
 ```
+ <div style="text-align:center">
+  <em> 6.1.3 优先级恢复核心伪代码</em>
+</div>
 
-* 在高优先级线程中的应用：
 
-``` c
-int high_prio_thread(void *data)
-{
-    //省略代码
 
-    spin_lock(&time_measure_lock);
-    // 记录开始尝试获取锁的时间
-    h_block_start_time = ktime_get();
-    pr_alert("rbmutex H: Attempting to acquire lock at time: %lld ns\n", ktime_to_ns(h_block_start_time));
-    if(!rb_mutex_trylock(&test_lock)){//记录H第一次试图获取锁的时间，测试程序的设计确保高优先级线程第一次上锁必失败
-        spin_unlock(&time_measure_lock);
-    }
-    rb_mutex_lock(&test_lock);//这里线程会睡眠，直到获得锁
-    // 记录获得锁的时间，高优先级线程获取锁后理应一直运行，故此处不适用锁
-    h_lock_acquire_time = ktime_get();
+#### 6.1.4 优先级合并
+在多锁的应用场景下，优先级传递时应考虑**优先级合并**问题，需要在多锁场景下继承与恢复正确的优先级
+- 每次从 held_locks 红黑树中快速获取 top_waiter_prio 最小的值。
 
-    //省略代码
+- 动态合并所有锁上的等待优先级。
+``` 
+function get_effective_inherited_prio(info):
+    if info.held_locks is empty:
+        return -1
+    else:
+        return info.held_locks最左节点的top_waiter_prio
 
-    // 计算阻塞时间
-    ktime_t block_duration = ktime_sub(h_lock_acquire_time, h_block_start_time);
-    pr_alert("rbmutex H: Block duration: %lld ns (%lld us)\n", 
-            ktime_to_ns(block_duration), ktime_to_ns(block_duration) / 1000);
-    
-    //省略代码
-} 
 ```
+ <div style="text-align:center">
+  <em> 6.1.4 优先级合并动态计算优先级伪代码</em>
+</div>
 
-## 8. rbmutex的实现过程与细节
 
-### 8.1 结构体设计
+- 遍历哈希表 rb_task_table，找到系统中所有任务的task_info
+- 如果该任务正在等待某个锁,并且这个锁的持有者正是当前任务
+- 则说明有任务还依赖当前任务，不能恢复优先级
+```
+function task_still_blocking_others(task):
+    for each rb_task_info in global_hash_table:
+        if rb_task_info.waiting_on != NULL and rb_task_info.waiting_on.owner == task:
+            return true
+    return false
+```
+ <div style="text-align:center">
+  <em> 6.1.5 优先级合并检查等待队列伪代码</em>
+</div>
+
+
+### 6.2 rbmutex基础结构
+
+#### 6.2.1 结构体
 
 **struct rb_mutex**
 
@@ -574,7 +622,6 @@ struct rb_mutex_waiter {
     struct rb_node node;        // 红黑树节点，用于插入到waiters红黑树
 };
 ```
-
 说明：
 
 - task：指向等待该互斥锁的任务
@@ -595,7 +642,6 @@ struct rb_task_info {
     struct hlist_node hnode;        // 哈希表节点，用于全局任务信息表
 };
 ```
-
 说明：
 
 - task：指向该任务本身。
@@ -606,56 +652,19 @@ struct rb_task_info {
 
 - hnode：用于将rb_task_info插入到全局哈希表，便于快速查找和管理任务信息
 
-#### 8.1.1 设计目标和思路
 
-* ##### 目标:
+#### 6.2.2 基本操作伪代码
 
-  结构体的设计使得rbmutex能够高效地管理互斥锁的持有者和等待队列，并实现递归的优先级继承链，保证高优先级任务能够及时获得锁资源，避免优先级反转问题。这为后续的互斥锁操作和优先级继承机制的实现打下了坚实的基础，具体目标如下：
-
-  * 高效管理锁的持有者和等待队列，保证高优先级任务能优先获得锁
-
-  - 支持优先级继承链，递归提升锁链上所有相关任务的优先级，避免优先级反转
-
-  - 便于扩展和维护，为后续功能扩展（如超时、死锁检测等）预留接口
-
-* ##### 思路：
-
-  ###### （1）面向内核调度的高效等待队列
-
-  - 采用红黑树（rb_tree）管理等待队列（waiters），能够在插入、删除、查找最高优先级等待者时保持对数复杂度，适合高并发场景
-
-  - 每个等待者（rb_mutex_waiter）记录自己的优先级，便于排序和调度
-
-  ###### （2）优先级继承链的实现
-
-  - 每个任务通过rb_task_info结构体，记录其原始优先级和当前正在等待的mutex
-
-  - 当高优先级任务请求被低优先级任务持有的锁时，递归提升锁链上所有持有者的优先级（优先级继承链），保证高优先级任务不会被低优先级任务“拖慢”
-
-  ###### （3）并发安全与调度友好
-
-  - 通过自旋锁（spinlock）保护互斥锁内部状态，确保多核/多线程环境下的数据一致性
-
-  - 结合内核等待队列（wait_queue_head_t），实现任务的阻塞与唤醒，配合优先级继承机制，提升系统实时性
-
-  ###### （4）便于扩展和维护
-
-  - 结构体中预留了链表节点、哈希表节点等，方便后续功能扩展（如统计、调试、死锁检测等）
-
-  - 采用分层设计，结构体之间通过指针关联，便于管理和维护
-
-### 8.2 基本操作流程（锁的初始化、加锁、解锁等）
-
+ &emsp;&emsp;对外提供mutex风格的接口供其他模块或者函数调用
 **rb_mutex_init**
 
 ```c
-void rb_mutex_init(struct rb_mutex *mutex)
-{
-    mutex->owner = NULL;
-    mutex->waiters = RB_ROOT;
-    spin_lock_init(&mutex->lock);
-    init_waitqueue_head(&mutex->wait_queue);
-}
+rb_mutex_init(mutex):
+    mutex.owner ← NULL
+    mutex.waiters ← ∅
+    init_spin_lock(mutex.lock)
+    init_wait_queue(mutex.wait_queue)
+
 ```
 
 - 初始化一个 rbmutex 实例，设置 owner 为 NULL，初始化等待队列（红黑树）、自旋锁和内核等待队列
@@ -663,44 +672,35 @@ void rb_mutex_init(struct rb_mutex *mutex)
 **rb_mutex_lock**
 
 ```c
-void rb_mutex_lock(struct rb_mutex *mutex)
-{
-    DEFINE_WAIT(wait);
-    struct rb_mutex_waiter self;
-    struct rb_task_info *info = ensure_task_info(current);
+rb_mutex_lock(mutex):
+    info ← ensure_task_info(current)
+    prepare waiter(self, current)
 
-    self.task = current;
-    self.prio = current->prio;
-    INIT_LIST_HEAD(&self.list);
+    spin_lock(mutex.lock)
+    if mutex.owner = NULL then
+        mutex.owner ← current
+        info.waiting_on ← NULL
+        spin_unlock(mutex.lock)
+        return
+    insert self into mutex.waiters
+    info.waiting_on ← mutex
+    propagate_priority(mutex.owner, current.prio)
+    spin_unlock(mutex.lock)
 
-    spin_lock(&mutex->lock);
-    if (!mutex->owner) {
-        mutex->owner = current;
-        if (info) info->waiting_on = NULL;
-        spin_unlock(&mutex->lock);
-        return;
-    }
+    repeat
+        prepare_to_wait(mutex.wait_queue, current)
+        spin_lock(mutex.lock)
+        if mutex.owner = NULL ∧ top_waiter(mutex)=self then
+            remove self from mutex.waiters
+            mutex.owner ← current
+            info.waiting_on ← NULL
+            spin_unlock(mutex.lock)
+            break
+        spin_unlock(mutex.lock)
+        schedule()
+    until false
+    finish_wait(mutex.wait_queue, current)
 
-    rb_mutex_enqueue(mutex, &self);
-    if (info) info->waiting_on = mutex;
-    propagate_priority(mutex->owner, current->prio);
-    spin_unlock(&mutex->lock);
-
-    for (;;) {
-        prepare_to_wait(&mutex->wait_queue, &wait, TASK_UNINTERRUPTIBLE);
-        spin_lock(&mutex->lock);
-        if (mutex->owner == NULL && rb_mutex_top_waiter(mutex) == &self) {
-            rb_mutex_dequeue(mutex, &self);
-            mutex->owner = current;
-            if (info) info->waiting_on = NULL;
-            spin_unlock(&mutex->lock);
-            break;
-        }
-        spin_unlock(&mutex->lock);
-        schedule();
-    }
-    finish_wait(&mutex->wait_queue, &wait);
-}
 ```
 
 - 获取互斥锁。如果锁空闲，当前任务直接获得锁
@@ -712,22 +712,17 @@ void rb_mutex_lock(struct rb_mutex *mutex)
 **rb_mutex_unlock**
 
 ```c
-void rb_mutex_unlock(struct rb_mutex *mutex)
-{
-    spin_lock(&mutex->lock);
-    if (mutex->owner != current) {
-        spin_unlock(&mutex->lock);
-        return;
-    }
-    mutex->owner = NULL;
-    restore_priority(current);
+rb_mutex_unlock(mutex):
+    spin_lock(mutex.lock)
+    if mutex.owner ≠ current then
+        spin_unlock(mutex.lock)
+        return
+    mutex.owner ← NULL
+    restore_priority(current)
+    if mutex.waiters ≠ ∅ then
+        wake_up_process(top_waiter(mutex).task)
+    spin_unlock(mutex.lock)
 
-    if (!RB_EMPTY_ROOT(&mutex->waiters)) {
-        struct rb_mutex_waiter *next = rb_mutex_top_waiter(mutex);
-        wake_up_process(next->task);
-    }
-    spin_unlock(&mutex->lock);
-}
 ```
 
 - 释放互斥锁
@@ -739,19 +734,15 @@ void rb_mutex_unlock(struct rb_mutex *mutex)
 **rb_mutex_trylock**
 
 ```c
-int rb_mutex_trylock(struct rb_mutex *mutex)
-{
-    int success = 0;
-    spin_lock(&mutex->lock);
-    if (!mutex->owner) {
-        mutex->owner = current;
-        struct rb_task_info *info = ensure_task_info(current);
-        if (info) info->waiting_on = NULL;
-        success = 1;
-    }
-    spin_unlock(&mutex->lock);
-    return success;
-}
+rb_mutex_trylock(mutex):
+    spin_lock(mutex.lock)
+    if mutex.owner = NULL then
+        mutex.owner ← current
+        ensure_task_info(current).waiting_on ← NULL
+        spin_unlock(mutex.lock)
+        return 1
+    spin_unlock(mutex.lock)
+    return 0
 ```
 
 - 尝试获取互斥锁
@@ -761,333 +752,53 @@ int rb_mutex_trylock(struct rb_mutex *mutex)
 **rb_mutex_lock_timeout**
 
 ```c
-int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms)
-{
-    DEFINE_WAIT(wait);
-    struct rb_mutex_waiter self;
-    struct rb_task_info *info = ensure_task_info(current);
-    unsigned long deadline = jiffies + msecs_to_jiffies(timeout_ms);
+rb_mutex_lock_timeout(mutex, timeout):
+    info ← ensure_task_info(current)
+    prepare waiter(self, current)
+    deadline ← now + timeout
 
-    if (mutex->owner == current) {
-        pr_warn("[rb_mutex] Deadlock detected: %s tried to re-lock\n", current->comm);
-        return -EDEADLK;
-    }
+    if mutex.owner = current then
+        return -EDEADLK
 
-    self.task = current;
-    self.prio = current->prio;
-    INIT_LIST_HEAD(&self.list);
+    spin_lock(mutex.lock)
+    if mutex.owner = NULL then
+        mutex.owner ← current
+        info.waiting_on ← NULL
+        spin_unlock(mutex.lock)
+        return 0
+    insert self into mutex.waiters
+    info.waiting_on ← mutex
+    propagate_priority(mutex.owner, current.prio)
+    spin_unlock(mutex.lock)
 
-    spin_lock(&mutex->lock);
-    if (!mutex->owner) {
-        mutex->owner = current;
-        if (info) info->waiting_on = NULL;
-        spin_unlock(&mutex->lock);
-        return 0;
-    }
+    repeat
+        prepare_to_wait(mutex.wait_queue, current)
+        spin_lock(mutex.lock)
+        if mutex.owner = NULL ∧ top_waiter(mutex)=self then
+            remove self from mutex.waiters
+            mutex.owner ← current
+            info.waiting_on ← NULL
+            spin_unlock(mutex.lock)
+            break
+        spin_unlock(mutex.lock)
+        if now > deadline then
+            remove self from mutex.waiters
+            info.waiting_on ← NULL
+            finish_wait(mutex.wait_queue, current)
+            return -ETIMEDOUT
+        schedule_timeout(10ms)
+    until false
+    finish_wait(mutex.wait_queue, current)
+    return 0
 
-    rb_mutex_enqueue(mutex, &self);
-    if (info) info->waiting_on = mutex;
-    propagate_priority(mutex->owner, current->prio);
-    spin_unlock(&mutex->lock);
-
-    for (;;) {
-        prepare_to_wait(&mutex->wait_queue, &wait, TASK_UNINTERRUPTIBLE);
-
-        spin_lock(&mutex->lock);
-        if (mutex->owner == NULL && rb_mutex_top_waiter(mutex) == &self) {
-            rb_mutex_dequeue(mutex, &self);
-            mutex->owner = current;
-            if (info) info->waiting_on = NULL;
-            spin_unlock(&mutex->lock);
-            break;
-        }
-        spin_unlock(&mutex->lock);
-
-        if (time_after(jiffies, deadline)) {
-            rb_mutex_dequeue(mutex, &self);
-            if (info) info->waiting_on = NULL;
-            finish_wait(&mutex->wait_queue, &wait);
-            return -ETIMEDOUT;
-        }
-
-        schedule_timeout(msecs_to_jiffies(10));
-    }
-
-    finish_wait(&mutex->wait_queue, &wait);
-    return 0;
-}
 ```
 
 - 在指定超时时间内尝试获取互斥锁，超时未获得锁则从等待队列移除并返回超时错误
 
 ​	防止任务因锁竞争而无限期阻塞，提升系统健壮性
 
-#### 8.2.1设计目标与思路
 
-* ##### 目标
-
-  * 高效管理锁的竞争与释放：通过合理的数据结构和调度机制，确保互斥锁的加锁、解锁操作在高并发场景下依然高效，减少系统开销
-  * 支持优先级继承：自动递归提升锁链上相关任务的优先级，避免优先级反转，保证高优先级任务的实时性
-  * 灵活的接口设计：提供阻塞、非阻塞、超时等多种加锁方式，满足不同应用场景的需求
-  * 并发安全与可扩展性：采用自旋锁和等待队列机制，保证多核/多线程环境下的安全性，并为后续功能扩展（如死锁检测）预留空间
-
-* ##### 思路
-
-  1. ###### 初始化流程
-
-     - 每个互斥锁在使用前都通过rb_mutex_init进行初始化，确保所有成员变量处于安全、可用的初始状态
-
-  2. ###### 加锁流程
-
-     - 如果锁空闲，当前任务直接获得锁
-
-     - 如果锁已被占用，当前任务根据优先级插入等待队列，并阻塞等待
-
-     - 在等待过程中，自动触发优先级继承机制，递归提升锁链上相关任务的优先级
-
-  3. ###### 解锁流程
-
-     - 释放锁后，自动恢复当前任务的原始优先级
-
-     - 唤醒等待队列中优先级最高的任务，保证高优先级任务优先获得锁
-
-  4. ###### 非阻塞与超时加锁
-
-     - rb_mutex_trylock提供非阻塞加锁方式，适合对实时性要求极高的场景
-
-     - rb_mutex_lock_timeout支持超时机制，防止任务因锁竞争而无限期阻塞
-
-  5. ###### 并发保护
-
-     所有关键操作均通过自旋锁保护，确保多核环境下的数据一致性和操作原子性
-
-### 8.3 等待队列与优先级排序
-
-**rb_mutex_enqueue**
-
-```c
-static void rb_mutex_enqueue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter)
-{
-    struct rb_node **new = &mutex->waiters.rb_node, *parent = NULL;
-    struct rb_mutex_waiter *entry;
-
-    while (*new) {
-        parent = *new;
-        entry = rb_entry(parent, struct rb_mutex_waiter, node);
-        if (waiter->prio > entry->prio)
-            new = &(*new)->rb_left;
-        else
-            new = &(*new)->rb_right;
-    }
-
-    rb_link_node(&waiter->node, parent, new);
-    rb_insert_color(&waiter->node, &mutex->waiters);
-}
-```
-
-- 从红黑树根节点开始，按照优先级（waiter->prio）递归查找插入位置
-
-- 优先级高的节点插入到左子树，优先级低的插入到右子树，保证红黑树有序
-
-- 插入后调用rb_insert_color维持红黑树的平衡性
-
-**rb_mutex_dequeue**
-
-```c
-static void rb_mutex_dequeue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter)
-{
-    rb_erase(&waiter->node, &mutex->waiters);
-    waiter->node.rb_left = waiter->node.rb_right = NULL;
-}
-```
-
-- 调用rb_erase将节点从红黑树中删除，并清空其左右子节点指针
-
-**rb_mutex_top_waiter**
-
-```c
-static struct rb_mutex_waiter *rb_mutex_top_waiter(struct rb_mutex *mutex)
-{
-    struct rb_node *node = mutex->waiters.rb_node;
-    if (!node)
-        return NULL;
-    while (node->rb_left)
-        node = node->rb_left;
-    return rb_entry(node, struct rb_mutex_waiter, node);
-}
-```
-
-- 从红黑树根节点出发，始终向左子树遍历，直到最左端节点，即为优先级最高的等待者
-
-#### 8.3.1 设计目标和思路
-
-* ##### 目标
-
-  * 保证高优先级任务优先获得锁：通过合理的队列管理机制，确保在多个任务竞争同一个互斥锁时，优先级最高的任务能够最先获得锁，避免“饿死”现象
-  * 高效的队列操作性能：在插入、删除、查找等待任务时，保持较低的时间复杂度，适应高并发和实时性要求
-  * 为优先级继承机制提供基础：通过有序的等待队列，便于在优先级继承时快速定位和提升相关任务的优先级
-
-* ##### 思路
-
-  1. ###### 红黑树管理等待队列
-
-     - 每个rb_mutex结构体中包含一个rb_root waiters成员，采用红黑树结构管理所有等待该锁的任务
-
-     - 红黑树是一种自平衡二叉查找树，能够在O(logN)时间内完成插入、删除和查找操作，适合高并发场景
-
-  2. ###### 等待者结构体记录优先级
-
-     - 每个等待任务通过rb_mutex_waiter结构体表示，其中包含prio字段，记录该任务的优先级
-
-     - 在插入红黑树时，按照prio字段进行排序，保证树的左子树始终为更高优先级的等待者
-
-  3. ###### 插入与删除操作
-
-     - 加锁时，如果锁已被占用，当前任务会被封装为rb_mutex_waiter并插入到红黑树中，插入过程根据优先级排序
-
-     - 解锁或超时等场景下，从红黑树中删除对应的等待者节点
-
-  4. ###### 查找最高优先级等待者
-
-     - 通过遍历红黑树的最左节点，能够快速定位优先级最高的等待者，实现高效唤醒
-
-  5. ###### 与优先级继承机制协同
-
-     - 有序的等待队列为优先级继承提供了基础，便于在加锁、解锁等操作中递归提升锁链上相关任务的优先级
-
-
-
-### 8.4 优先级继承链实现
-
-**propagate_priority**
-
-```c
-static void propagate_priority(struct task_struct *owner, int prio)
-{
-    struct rb_task_info *info = ensure_task_info(owner);
-    if (!info) return;
-
-    if (owner->prio > prio) {
-        if (info->original_prio < 0)
-            info->original_prio = owner->prio;
-
-        owner->prio = prio;
-        pr_info("[rb_mutex] %s inherits prio %d\n", owner->comm, prio);
-
-        set_tsk_need_resched(owner);
-        wake_up_process(owner);
-
-        if (info->waiting_on && info->waiting_on->owner)
-            propagate_priority(info->waiting_on->owner, prio);
-    }
-}
-```
-
-- 只有当当前持有者优先级高于传入优先级时才提升
-- 记录原始优先级并提升当前持有者优先级
-- 如果持有者也在等待其他锁，则递归调用自身，继续向上提升优先级
-
-**restore_priority**
-
-```c
-static void restore_priority(struct task_struct *task)
-{
-    struct rb_task_info *info = get_task_info(task);
-    if (!info) return;
-
-    if (info->original_prio >= 0 && task->prio != info->original_prio) {
-        pr_info("[rb_mutex] restore prio for %s to %d\n", task->comm, info->original_prio);
-        task->prio = info->original_prio;
-        info->original_prio = -1;
-
-        set_tsk_need_resched(task);
-        wake_up_process(task);
-    }
-}
-```
-
-- 检查original_prio是否有效，如果有效则恢复，并提示调度器重新调度
-
-#### 8.4.1 设计目标与思路
-
-* ##### 目标：
-
-  * 彻底解决优先级反转问题：保证高优先级任务在锁竞争链路上不会被低优先级任务阻塞，提升系统实时性
-  * 支持多级锁依赖的递归继承：当锁依赖形成链路（如A等B，B等C），高优先级任务的优先级能递归传递到所有相关持有者
-  * 自动恢复原始优先级：当锁释放后，能自动恢复任务的原始优先级，防止优先级“污染”影响后续调度
-
-* ##### 思路：
-
-  1. ###### 任务信息结构体链路
-
-     - 每个任务通过rb_task_info结构体，记录其原始优先级（original_prio）和当前正在等待的mutex（waiting_on）
-
-     - 通过waiting_on字段，将任务与其等待的锁串联起来，形成优先级继承链
-
-  2. ###### 递归优先级提升
-
-     - 当高优先级任务请求被低优先级任务持有的锁时，调用propagate_priority函数
-
-     - 该函数会递归地将高优先级传递给锁的持有者，如果持有者本身也在等待另一个锁，则继续向上递归，形成链式优先级继承
-
-  3. ###### 优先级恢复
-
-     - 当任务释放锁时，调用restore_priority函数，自动恢复其原始优先级
-
-  4. ###### 调度器交互
-
-     * 在优先级发生变化时，主动调用set_tsk_need_resched和wake_up_process，提示调度器及时调度高优先级任务
-
-### 8.5 调度器交互优化
-
-* **接口**
-
-  * ##### set_tsk_need_resched
-
-
-  * ##### wake_up_process
-
-
-  * ##### 结合优先级继承链
-
-    在优先级变化的关键函数中，均调用上述接口
-
-    ```c
-    owner->prio = prio;
-    set_tsk_need_resched(owner);
-    wake_up_process(owner);
-    ```
-
-    ```c
-    task->prio = info->original_prio;
-    set_tsk_need_resched(task);
-    wake_up_process(task);
-    ```
-
-#### 8.5.1 设计目标与思路
-
-* ##### 目标:
-
-  * 确保优先级变化能被调度器及时感知：当任务的优先级发生提升或恢复时，调度器能够第一时间重新评估调度顺序，避免高优先级任务被低优先级任务延迟
-  * 最大化高优先级任务的响应速度：通过主动与调度器交互，减少高优先级任务等待CPU的时间，提升系统实时性
-
-* ##### 思路：
-
-  1. ###### 主动提示调度器重新调度
-
-     - 在优先级发生变化（提升或恢复）时，调用set_tsk_need_resched，标记目标任务需要重新调度
-
-     - 这样调度器会在下次调度点优先考虑该任务
-
-  2. ###### 唤醒休眠中的高优先级任务
-
-     * 调用wake_up_process，如果目标任务处于休眠状态，则立即唤醒，使其有机会被调度运行
-
-  3. ###### 与优先级继承链结合
-
-     * 在优先级递归提升或恢复的每一步，都及时与调度器交互，确保链路上的每个相关任务都能尽快获得调度机会
-
-* ### 其他细节与扩展
+* #### 5.2.3其他细节与扩展
 
   * #### 在优先级继承和恢复相关函数中，主动与调度器交互
 
@@ -1106,23 +817,24 @@ static void restore_priority(struct task_struct *task)
     - 在优先级恢复时，同样调用上述接口，保证任务优先级恢复后能尽快重新参与调度
 
     - 这样可以让高优先级任务更快获得 CPU，显著提升系统的实时性和响应速度，避免高优先级任务因调度器“滞后”而被低优先级任务延迟
-
-  * #### 死锁
-
+  
+  * ##### 死锁	
+  
     * ##### 死锁检测机制
-
+  
       * 在加锁操作（如 rb_mutex_lock 或 rb_mutex_lock_timeout）中，系统会检测当前任务请求的锁是否会导致锁依赖环路
       * 具体做法是：沿着 rb_task_info->waiting_on 链递归遍历，检查是否存在环路（即某个任务最终又等待了自己持有的锁）
-
+  
+  
     * ##### 实现细节
-
+  
       - 检测到死锁时，系统会打印详细的锁依赖链路日志和死锁计数统计，便于开发者定位和分析死锁原因
-
+  
       - 死锁检测函数通常返回特定错误码（如 -EDEADLK），调用者可据此采取相应措施
 
-## 9. rbrwmutex的实现过程与细节
+## 7. rbrwmutex的实现过程与细节
 
-### 9.1 结构体设计
+### 7.1 结构体设计
 
 ```c
 struct rb_rwmutex {
@@ -1138,7 +850,7 @@ struct rb_rwmutex {
 
 - readers：当前持有读锁的线程数。
 
-### 9.2 核心操作流程
+### 7.2 核心操作流程
 
 **rb_rwmutex_init**
 
@@ -1200,7 +912,7 @@ void rb_rwmutex_write_unlock(struct rb_rwmutex *rw) {
 
 * 写者直接竞争写锁，保证写操作的独占性
 
-### 9.3 设计目标与思路
+### 7.3 设计目标与思路
 
 * #### 目标：
 
@@ -1216,9 +928,9 @@ void rb_rwmutex_write_unlock(struct rb_rwmutex *rw) {
   2. 所有锁操作均基于rb_mutex，天然支持优先级继承链和死锁检测
   3. 通过内部lock保护读者计数，保证多核并发安全
 
-## 10. rbrwsem的实现过程与细节
+## 8. rbrwsem的实现过程与细节
 
-### 10.1 结构体设计
+### 8.1 结构体设计
 
 ```c
 struct rb_rwsem {
@@ -1234,7 +946,7 @@ struct rb_rwsem {
 
 - readers：当前持有读锁的线程数
 
-### 10.2 核心操作流程
+### 8.2 核心操作流程
 
 **rb_rwsem_init**
 
@@ -1294,7 +1006,7 @@ void rb_rwsem_up_write(struct rb_rwsem *sem) {
 
 * 写者直接竞争写锁，保证写操作的独占性
 
-### 10.3 设计目标与思路
+### 8.3 设计目标与思路
 
 * #### 目标:
 
@@ -1310,77 +1022,79 @@ void rb_rwsem_up_write(struct rb_rwsem *sem) {
   2. 所有锁操作均基于 rb_mutex，天然支持优先级继承链和死锁检测
   3. 通过内部 lock 保护读者计数，保证多核并发安全
 
+## 9. 时延测试程序的介绍与使用
+​	在锁的优先级继承机制中，与原生锁在时延方面的差别，主要指的是最高优先级任务从请求锁到实际获得锁的时间（即锁等待时延）这个时延也常被称为优先级反转时延或锁获取延迟
+​	本节将给出关键代码部分的伪代码设计
+主要思想是用spinlock保证高优先级线程获取锁和记录时间之间不被打断。
 
+* 变量声明：
 
-## 11. 内核宏开关的实现过程与细节
+``` c
+DEFINE_SPINLOCK(time_measure_lock);
+static ktime_t h_block_start_time;
+static ktime_t h_lock_acquire_time;
+```
+
+* 在高优先级线程中的应用：
+
+``` c
+int high_prio_thread(void *data)
+{
+    //省略代码
+
+    spin_lock(&time_measure_lock);
+    // 记录开始尝试获取锁的时间
+    h_block_start_time = ktime_get();
+    pr_alert("rbmutex H: Attempting to acquire lock at time: %lld ns\n", ktime_to_ns(h_block_start_time));
+    if(!rb_mutex_trylock(&test_lock)){//记录H第一次试图获取锁的时间，测试程序的设计确保高优先级线程第一次上锁必失败
+        spin_unlock(&time_measure_lock);
+    }
+    rb_mutex_lock(&test_lock);//这里线程会睡眠，直到获得锁
+    // 记录获得锁的时间，高优先级线程获取锁后理应一直运行，故此处不适用锁
+    h_lock_acquire_time = ktime_get();
+
+    //省略代码
+
+    // 计算阻塞时间
+    ktime_t block_duration = ktime_sub(h_lock_acquire_time, h_block_start_time);
+    pr_alert("rbmutex H: Block duration: %lld ns (%lld us)\n", 
+            ktime_to_ns(block_duration), ktime_to_ns(block_duration) / 1000);
+    
+    //省略代码
+} 
+```
+
+## 10. 内核宏开关
 
 * 源文件存放在drivers/文件夹下，好处是对makefile的修改简单。源文件的头文件放在/include/linux下，
   这样测试程序便可以方便的包含锁的头文件。直接使用`#include <linux/rb_mutex.h>`即可。
 
 * 然后创建并修改drivers/Kconfig，新建与drivers并列的menu。在配置内核时，将锁设置为编译进内核。
-
-* **rb_mutex**:
-
-```ABAP
-config RB_MUTEX
-        tristate "RB Mutex Support"
-        depends on MODULES
-        help
-          This enables support for RB Mutex, a custom mutex implementation
-          that can be used as an alternative to rt_mutex.
-
-          If you want to compile it as a module, say M here.
-          If you want to compile it into the kernel, say Y here.
-          If you don't want to compile it, say N here.
-
-          If unsure, say N.
-```
-
-* **rb_rwmutex**:
-
-```ABAP
-config RB_RWMUTEX
-        tristate "RB Read-Write Mutex Support"
-        depends on MODULES
-        help
-          This enables support for RB Read-Write Mutex, a custom read-write
-          mutex implementation that can be used as an alternative to rwlock.
-
-          If you want to compile it as a module, say M here.
-          If you want to compile it into the kernel, say Y here.
-          If you don't want to compile it, say N here.
-
-          If unsure, say N.
-```
-
-* **rb_rwsem**:
-
-```ABAP
-config RB_RWSEM
-        tristate "RB Read-Write Semaphore Support"
-        depends on MODULES
-        helpa
-          This enables support for RB Read-Write Semaphore, a custom read-write
-          semaphore implementation that can be used as an alternative to rwsem.
-
-          If you want to compile it as a module, say M here.
-          If you want to compile it into the kernel, say Y here.
-          If you don't want to compile it, say N here.
-
-          If unsure, say N. 
-```
+* 支持的内核编译选项：
+* rb_mutex
+* rb_rwmutex(依赖于rb_mutex)
+* rb_rwsem
 
 
 
-![根目录](./img/根目录.png) 
+ <div style="text-align:center">
+  <img src="./img/根目录.png" alt="图示" width="700">
+  <br>
+  <em>图 10.1 根目录</em>
+</div> 
 
 
 
-![子目录](./img/子目录.png)	
+ <div style="text-align:center">
+  <img src="./img/根目录.png" alt="图示" width="700">
+  <br>
+  <em>图 10.2 子目录</em>
+</div> 	
 
-## 12. 创新点
 
-### 12.1 死锁机制
+## 11. 创新点
+
+### 11.1 死锁机制
 
 **递归链路检测与可视化链路日志**
 
@@ -1411,12 +1125,60 @@ config RB_RWSEM
 - 死锁检测失败时，打印详细的链路日志，包括任务、锁依赖、链路路径，极大方便开发者定位和复现问题
 
 - 支持递归锁检测和死锁链路的详细输出，便于复杂场景下的调试
+### 11.2 哈希表映射task_struct结构
+**可拓展的task结构体**
+- 用额外的task_info结构体映射存储成员变量，替代task_struct作为可拓展的结构体使用，为后续的进一步开发留下了接口
+- 使用哈希表保证从task_struct到task_info的查询时间为O(1)，尽可能降低系统开销
+- 非侵入式改变task_struct结构体，不修改内核源码，保证了linux原生内核的稳定性与安全性
 
- 
+
+
+## 12. 测试结果——图片展示
+
+### 12.1 **mutex 和 rb_mutex时延对比**
+
+<div style="text-align:center">
+ <img src="./img/mutex翻转现象.png" alt="图示" width="700">
+ <br>
+ <em>图 12.1 mutex翻转现象</em>
+</div> 	
+**Acquierd lcok at time** : 15194023862335 ns
+
+**Attemping to acquire lock at time** : 15193090755464 ns
+
+* **锁等待时延**=15194023862335 ns−15193090755464 ns=933106871 ns
+
+​	换算成毫秒（ms）：**933.106871 ms**
+
+<div style="text-align:center">
+ <img src="./img/rb翻转通过.png" alt="图示" width="700">
+ <br>
+ <em>图 12.2 rbmutex继承链</em>
+</div> 	
+
+
+**Acquierd lcok at time** : 5587526912668 ns
+
+**Attemping to acquire lock at time** : 5587004785347 ns
+
+* **锁等待时延**=5587526912668 ns−5587004785347 ns=522,127,321ns
+
+  换算成毫秒（ms）：**522.1 ms**
+
+**经过相同测试程序比较，较原生锁时延降低了约 44.05%**
 
 
 
-## 13. 效果呈现——全过程演示
+### 12.2 rwmutex 和 rb_rwmutex时延对比
+
+
+
+### 12.3  rwsem 和 rb_rwsem时延对比
+
+
+
+
+## 13. 效果呈现——视频演示
 
 - 此模块内容附上百度网盘链接以展示基本功能实现效果。
 
@@ -1477,12 +1239,12 @@ config RB_RWSEM
 
    - 解决方法：增加详细日志输出，包括锁操作、优先级变化、死锁链路等，便于开发和维护
 
-### 14.8 优先级恢复时机与调度器交互
+### 14.9 优先级恢复时机与调度器交互
 
-- 问题：优先级恢复后，任务未能及时被调度，影响高优先级任务响应
+- 问题：优先级设置后，进程未被按照优先级进行调度
 
 
-   - 解决方法：在优先级提升和恢复时，主动调用 set_tsk_need_resched 和 wake_up_process，提示调度器及时调度高优先级任务
+   - 解决方法：采取schdule_timeout+改变进程状态字段的方式让出cpu，以便调度器进行基于优先级的调度
 
      
 
@@ -1500,6 +1262,8 @@ config RB_RWSEM
 > 补丁发送到社区主线(可选)
 
 因为我们的项目不够精美完善，还有待继续开发进行代码优化，所以暂未上传社区
+
+**增量开发说明**：未发现往届开源作品，故未在他人作品基础上进行增量开发
 
 ## 17. 比赛心得与收获
 
@@ -1869,7 +1633,7 @@ config RB_RWSEM
 
     * 其他查找操作（如按优先级查找某个 waiter）为 O(logN)。
 
-      ![](C:\Users\27660\Desktop\文档\image-20250624192845349.png)	
+      ![](./img/image-20250624192845349.png)	
 
   * ###### 红黑树结构体成员讲解
 
@@ -2032,7 +1796,15 @@ config RB_RWSEM
 
   - task_struct 关联：pi_waiters 记录所有等待该任务释放锁的 waiter，pi_blocked_on 指向当前任务正在等待的 waiter。
 
-#### 19.2.3 分析现有mutex、rwmutex以及rwsem的锁或信号量特性
+#### 19.2.3 rtmutex继承链实现验证
+
+<div style="text-align:center">
+ <img src="./img/rt继承证真.png" alt="图示" width="700">
+ <br>
+ <em>图 19.2.3 rtmutex继承链</em>
+</div> 	
+
+#### 19.2.4 分析现有mutex、rwmutex以及rwsem的锁或信号量特性
 
  **mutex**
 
