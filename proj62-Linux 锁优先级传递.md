@@ -1,4 +1,4 @@
-![14.彩色中英文左右](.\img\14.彩色中英文左右.jpg)
+![14.彩色中英文左右](./img/14.彩色中英文左右.jpg)
 
 红黑树结构体那一块链表参考文档记得贴
 
@@ -99,7 +99,7 @@
 </div>
 
 
-**图2.3.2图例说明:**
+**图3.2图例说明:**
 
 1. **t3 先运行并占用资源**
 
@@ -184,14 +184,14 @@
 ​	&emsp;&emsp;更系统地说，优先级传递是**通过动态调整任务优先级，解决资源竞争引发的阻塞问题**，本质是优先级继承的实现方式。其核心是**将高优先级任务的优先级“传递”给低优先级任务**，确保资源持有者尽快执行
 
 <div style="text-align:center">
-  <img src="./img/image-20250624174324909.png" alt="图示" width="1200">
+  <img src="./img/image-20250624174324909.png" alt="图示" width="700">
   <br>
   <em>图 4.1.1 优先级翻转示意图</em>
 </div>
 
 
 
-**图3.1.1图例说明:**
+**图4.1.1图例说明:**
 
 > 1. L持有B
 > 2. M持A→请求B(阻塞)
@@ -291,7 +291,8 @@
      - **P6获取L5 → 执行任务 → 释放L5**
 ### 4.2 功能设计
 #### 4.2.1 基于双红黑树的mutex设计
-##### 基于mutex的等待者队列红黑树设计
+##### 4.2.1.1 基于mutex的等待者队列红黑树设计
+
 ​	&emsp;&emsp;通过3.1.1节可知，实现优先级继承链需要引入一个队列结构，用以存储等待mutex变量的任务，该队列结构需要满足以下功能：
 - 1. 实现基本的对任务信息的增删改查功能
 - 2. 当发生优先级传递时，能够快速找出优先级最高的任务
@@ -303,7 +304,9 @@
 - 内核中已有成熟的`rbtree`，数据结构成熟、轻量
 
 ​	&emsp;&emsp;构建红黑树维护任务队列信息，该红黑树以某个`mutex`量为主体，对锁的等待者进行记录，在当前锁持有者释放锁时能够快速的唤醒最高优先级被阻塞者，实现了单个`mutex`下的优先级继承功能。
-#####  基于task的最高优先级等待者队列红黑树设计
+
+##### 4.2.1.2 基于task的最高优先级等待者队列红黑树设计
+
 ​	&emsp;&emsp;通过3.1.2节可知，3.1.1节所模拟的单级优先级继承在实际应用场景中是罕见的，在真正的嵌入式RT环境中，一个进程通常会持有多个互斥锁，而这多个锁又有各自的等待者队列，当计算最终的持有者优先级时，就需要遍历每把锁的内容，因而引出了**优先级合并问题**。
 &emsp;&emsp;**优先级合并问题**发生在持有多个锁的任务继承与恢复优先级时，在原先的单级优先级传递下，每发生一次优先级传递、阻塞者会主动向上传递优先级，这使得在合并场景下任务能够成功的继承到最高优先级。但是当当前任务释放最高优先级`mutex`、试图恢复优先级时，原先的恢复结构会导致任务直接恢复到原始优先级，而非当前持有锁的次高优先级，从而引发优先级翻转。
 
@@ -385,7 +388,7 @@
 
 
 ## 5. 开发计划与工作重要进展
-### 5.1总体概览
+### 5.1 总体概览
 
 &emsp;&emsp;​	本项目基于Linux原生内核实现了**优先级继承链**机制，解决了实时场景下内核锁的优先级翻转问题，并通过**内核宏开关**模块化配置功能
 
@@ -397,7 +400,7 @@
 
 ​			可配置性：通过内核宏开关灵活启用/关闭优先级继承链特性，便于不同场景下的适配和调试
 
-#### 	5.1.2 测试与验证
+#### 	5.1.2 测试验证
 
 ​			mutex优先级继承验证：验证基本优先级继承功能
 
@@ -797,40 +800,40 @@ rb_mutex_lock_timeout(mutex, timeout):
 
 ​	防止任务因锁竞争而无限期阻塞，提升系统健壮性
 
+#### 6.2.3其他细节与扩展
 
-* #### 5.2.3其他细节与扩展
+**在优先级继承和恢复相关函数中，主动与调度器交互**
 
-  * #### 在优先级继承和恢复相关函数中，主动与调度器交互
+```c
+// 在 rb_mutex.c->propagate_priority 中
+set_tsk_need_resched(owner);   // 标记需要调度
+wake_up_process(owner);        // 如果在休眠，则唤醒立即重新调度
 
-    ```c
-    // 在 rb_mutex.c->propagate_priority 中
-    set_tsk_need_resched(owner);   // 标记需要调度
-    wake_up_process(owner);        // 如果在休眠，则唤醒立即重新调度
-    
-    // 在 rb_mutex.c->restore_priority 中
-    set_tsk_need_resched(task);
-    wake_up_process(task);
-    ```
-    
-    * 在优先级提升时，调用 set_tsk_need_resched(owner) 和 wake_up_process(owner)，确保调度器能及时感知优先级变化，并立即唤醒高优先级任务
+// 在 rb_mutex.c->restore_priority 中
+set_tsk_need_resched(task);
+wake_up_process(task);
+```
 
-    - 在优先级恢复时，同样调用上述接口，保证任务优先级恢复后能尽快重新参与调度
+* 在优先级提升时，调用 set_tsk_need_resched(owner) 和 wake_up_process(owner)，确保调度器能及时感知优先级变化，并立即唤醒高优先级任务
 
-    - 这样可以让高优先级任务更快获得 CPU，显著提升系统的实时性和响应速度，避免高优先级任务因调度器“滞后”而被低优先级任务延迟
-  
-  * ##### 死锁	
-  
-    * ##### 死锁检测机制
-  
-      * 在加锁操作（如 rb_mutex_lock 或 rb_mutex_lock_timeout）中，系统会检测当前任务请求的锁是否会导致锁依赖环路
-      * 具体做法是：沿着 rb_task_info->waiting_on 链递归遍历，检查是否存在环路（即某个任务最终又等待了自己持有的锁）
-  
-  
-    * ##### 实现细节
-  
-      - 检测到死锁时，系统会打印详细的锁依赖链路日志和死锁计数统计，便于开发者定位和分析死锁原因
-  
-      - 死锁检测函数通常返回特定错误码（如 -EDEADLK），调用者可据此采取相应措施
+- 在优先级恢复时，同样调用上述接口，保证任务优先级恢复后能尽快重新参与调度
+
+- 这样可以让高优先级任务更快获得 CPU，显著提升系统的实时性和响应速度，避免高优先级任务因调度器“滞后”而被低优先级任务延迟
+
+**死锁**	
+
+* **死锁检测机制**
+
+  * 在加锁操作（如 rb_mutex_lock 或 rb_mutex_lock_timeout）中，系统会检测当前任务请求的锁是否会导致锁依赖环路
+
+  * 具体做法是：沿着 rb_task_info->waiting_on 链递归遍历，检查是否存在环路（即某个任务最终又等待了自己持有的锁）
+
+* **实现细节**
+
+  - 检测到死锁时，系统会打印详细的锁依赖链路日志和死锁计数统计，便于开发者定位和分析死锁原因
+
+
+  - 死锁检测函数通常返回特定错误码（如 -EDEADLK），调用者可据此采取相应措施
 
 ## 7. rbrwmutex的实现过程与细节
 
@@ -914,7 +917,7 @@ void rb_rwmutex_write_unlock(struct rb_rwmutex *rw) {
 
 ### 7.3 设计目标与思路
 
-* #### 目标：
+* **目标**：
 
   * 支持多读单写，保证写操作的独占性和读操作的并发性
 
@@ -922,7 +925,7 @@ void rb_rwmutex_write_unlock(struct rb_rwmutex *rw) {
 
   - 结构简单，易于维护和扩展
 
-* #### 思路：
+* **思路**：
 
   1. 采用“第一个读者加写锁，最后一个读者释放写锁”的经典读写锁设计，防止写者饥饿
   2. 所有锁操作均基于rb_mutex，天然支持优先级继承链和死锁检测
@@ -1008,7 +1011,7 @@ void rb_rwsem_up_write(struct rb_rwsem *sem) {
 
 ### 8.3 设计目标与思路
 
-* #### 目标:
+* **目标**:
 
   * 实现多读单写的信号量机制，支持优先级继承和死锁检测
 
@@ -1016,7 +1019,7 @@ void rb_rwsem_up_write(struct rb_rwsem *sem) {
 
   - 结构简单，易于维护和扩展
 
-* #### 思路：
+* **思路**：
 
   1. 采用“第一个读者加写锁，最后一个读者释放写锁”的经典读写信号量设计，防止写者饥饿
   2. 所有锁操作均基于 rb_mutex，天然支持优先级继承链和死锁检测
@@ -1296,7 +1299,7 @@ int high_prio_thread(void *data)
 
 * #### 环境配置（基于Vmware Workstation 17.5及openEuler 20.04 SP4的环境配置）
 
-  * ##### **ISO镜像文件下载**
+  * **ISO镜像文件下载**
 
     在官网下载openEuler 20.04 SP4的镜像文件
 
@@ -1304,7 +1307,7 @@ int high_prio_thread(void *data)
 
     选取Standard版本进行安装
 
-  * ##### **安装**
+  * **安装**
 
     安装链接参考这篇博客
 
@@ -1312,17 +1315,17 @@ int high_prio_thread(void *data)
 
     注意选择linux版本建议选为 其他linux版本 4.x内核版本
 
-  * ##### **配置网卡**
+  * **配置网卡**
 
-    * ###### **问题**
+    * **问题**
 
       在完成安装后使用yum指令进行相关的软件包下载，会提示无法解析域名
 
-    * ###### **问题分析**
+    * **问题分析**
 
       尝试`ping 8.8.8.8`，失败 网络未正常连接
 
-    * ###### **修复**
+    * **修复**
 
       关闭虚拟机，在vmware的虚拟机设置中确认虚拟机的相关设置是否正确
 
@@ -1350,7 +1353,7 @@ int high_prio_thread(void *data)
 
       再次进行ping测试，若成功则修复完成
 
-    * ###### ***（可选）*** 开启DHCP服务自动获取ip
+    * ***（可选）*** 开启DHCP服务自动获取ip
 
       openEuler使用NetWorkManager管理网络
 
@@ -1360,35 +1363,35 @@ int high_prio_thread(void *data)
 
       使用`nmcli connection up "Wired connection 1"`启用网络连接
 
-  * ##### 安装图形界面
+  * **安装图形界面**
 
-    * ###### 此处安装DDE桌面环境
+    * 此处安装DDE桌面环境
 
       ```shell
       yum install dde
       ```
 
-    * ###### 设置以图形化方式启动系统
+    * 设置以图形化方式启动系统
 
       ```shell
       systemctl set-default graphical.target
       ```
 
-    * ###### 重启系统
+    * 重启系统
 
       ```shell
       reboot
       ```
 
-  * ##### 修改电源计划
+  * **修改电源计划**
 
-    * ###### 修改电源熄屏时间
+    * 修改电源熄屏时间
 
       ​	![image-20250624155420117](./img/image-20250624155420117.png)
 
-  * ##### 配置VSCODE ssh远程连接
+  * **配置VSCODE ssh远程连接**
 
-    * ###### ifconfig查看ip信息
+    * ifconfig查看ip信息
 
       在虚拟机的终端中输入指令`ifconfig`，若没有请安装`net-tools`软件包
 
@@ -1396,7 +1399,7 @@ int high_prio_thread(void *data)
 
       ![image-20250624155801123](./img/image-20250624155801123.png)	
 
-    * ###### 安装ssh服务并做注释修改
+    * 安装ssh服务并做注释修改
 
       在虚拟机上安装ssh服务`yum install openssh-server`
 
@@ -1409,29 +1412,29 @@ int high_prio_thread(void *data)
       #PubkeyAuthentication
       ```
 
-    * ###### 重新启动ssh服务
+    * 重新启动ssh服务
 
       ```shell
       systemctl restart sshd
       ```
 
-    * ###### powershell连接到虚拟机
+    * powershell连接到虚拟机
 
       在主机的powershell中尝试用`ssh "username"@ipaddress`连接到虚拟机，出现以下终端画面表示成功
 
       ![image-20250624160121385](./img/image-20250624160121385.png)	
 
-    * ###### 配置vscode
+    * 配置vscode
 
       下载remote ssh插件，已下载则跳过，在远程连接选项中打开ssh的配置文件
 
       ![image-20250624160252197](./img/image-20250624160252197.png)修改hostname，此处identifyfile先不填，在下一步配置ssh密钥中再添加
 
-    * ###### 配置vscode报错
+    * 配置vscode报错
 
       ![image-20250624160317673](./img/image-20250624160317673.png)
 
-    * ###### 报错解决
+    * 报错解决
 
       ```shell
       vim /etc/ssh/sshd_config
@@ -1449,7 +1452,7 @@ int high_prio_thread(void *data)
       systemctl restart sshd
       ```
 
-    * ###### 连接VSCODE
+    * 连接VSCODE
 
       出现如下画面，即右上角出现install时，连接成功，点击加号打开新终端
 
@@ -1457,7 +1460,7 @@ int high_prio_thread(void *data)
 
       ![image-20250624160545676](./img/image-20250624160545676.png)如果还遇到其他错误，则可以CTRL+SHIFT+U查看输出，进行报错解决	
 
-    * ###### 配置免密登录
+    * 配置免密登录
 
       在windows的powershell中输入`ssh -keygen -t rsa`,之后一路回车，生成密钥
 
@@ -1468,28 +1471,28 @@ int high_prio_thread(void *data)
 
 * #### 4.19.325内核编译及安装
 
-  * ##### 查看当前内核版本
+  * 查看当前内核版本
 
     ![](./img/image-20250624160951945.png)	
 
     为OE官方发布的内核，这里需要替换成linux标准内核
 
-  * ##### 下载相关包
+  * 下载相关包
 
     ```shell
     yum install -y gcc gcc-c++ make cmake unzip zlib-devel libffi-devel openssl-devel pciutils net-tools sqlite-devel lapack-devel openblas-devel gcc-gfortran ncurses-devel bison m4 flex bc
     sudo dnf install elfutils-libelf-devel ncurses-devel openssl-devel bc flex bison perl wget git gcc make dracut
     ```
 
-  * ##### 解压内核文件
+  * 解压内核文件
 
     `tar -xvf linux-4.19.325.tar.xz`对内核文件进行解压
 
-  * ##### 配置编译选项
+  * 配置编译选项
 
     进入解压后的目录，输入`make menuconfig`进行编译配置
 
-  * ##### 编译内核并构建
+  * 编译内核并构建
 
     ```shell
     make -j$(nproc) && make modules_install && make install
@@ -1529,19 +1532,19 @@ int high_prio_thread(void *data)
     sudo dnf remove kmod-kvdo kvdo
     ```
 
-  * ##### 生成 initramfs 文件
+  * 生成 initramfs 文件
 
     ```shell
     sudo dracut -f /boot/initramfs-4.19.325.img 4.19.325
     ```
 
-  * ##### 更新grub引导项
+  * 更新grub引导项
 
     ```shell
     sudo grub2-mkconfig -o /boot/grub2/grub.cfg
     ```
 
-  * ##### 重启虚拟机并验证
+  * 重启虚拟机并验证
 
     ```shell
     sudo reboot
@@ -1556,13 +1559,13 @@ int high_prio_thread(void *data)
 
 #### 19.2.1 双红黑树的数据结构
 
-* ######  红黑树在 rt_mutex 中的作用
+* 红黑树在 rt_mutex 中的作用
 
   * 目的：高效管理所有等待同一把 rt_mutex 的任务（waiter），并且能快速找到优先级最高的等待者
   * 优势：红黑树是一种自平衡二叉查找树，插入、删除、查找的时间复杂度都是 O(logN)，比链表在大量等待者时更高效
   * 补充：链表参考文档
 
-* ###### 相关结构体
+* 相关结构体
 
   * **struct rb_root_cached**
 
@@ -1612,7 +1615,7 @@ int high_prio_thread(void *data)
     };
     ```
 
-* ###### 红黑树的插入/删除/查找流程
+* 红黑树的插入/删除/查找流程
 
   * **插入**
 
@@ -1635,7 +1638,7 @@ int high_prio_thread(void *data)
 
       ![](./img/image-20250624192845349.png)	
 
-  * ###### 红黑树结构体成员讲解
+  * 红黑树结构体成员讲解
 
     * **struct rb_root / struct rb_root_cached**
 
@@ -1685,7 +1688,7 @@ int high_prio_thread(void *data)
 
 #### 19.2.2 rtmutex核心函数
 
-* ###### rt_mutex_lock()
+* rt_mutex_lock()
 
   ```c
   void __sched rt_mutex_lock(struct rt_mutex *lock)
@@ -1720,7 +1723,7 @@ int high_prio_thread(void *data)
 
   主流程：最终调用 rt_mutex_fastlock()，如果加锁失败则进入 rt_mutex_slowlock() 慢路径
 
-* ###### rt_mutex_unlock()
+* rt_mutex_unlock()
 
   ```c
   static void
@@ -1759,7 +1762,7 @@ int high_prio_thread(void *data)
 
   将 waiter 插入/移除到 rt_mutex 的等待队列（红黑树）
 
-* ###### rt_mutex_enqueue() 和 rt_mutex_dequeue()
+* rt_mutex_enqueue() 和 rt_mutex_dequeue()
 
   ```c
   static int rt_mutex_adjust_prio_chain(struct task_struct *task,
@@ -1776,7 +1779,7 @@ int high_prio_thread(void *data)
 
   递归调整优先级继承链，处理多级优先级反转
 
-* ###### rt_mutex_setprio()
+* rt_mutex_setprio()
 
   ```c
   static void rt_mutex_setprio(struct task_struct *p, struct task_struct *pi_task)
@@ -1788,7 +1791,7 @@ int high_prio_thread(void *data)
 
   设置任务的优先级，配合优先级继承
 
-* ###### 与调度器、task_struct 的交互
+* 与调度器、task_struct 的交互
 
   - 唤醒：rt_mutex_wake_waiter() 调用 wake_up_process() 唤醒等待者。
 
@@ -1808,42 +1811,38 @@ int high_prio_thread(void *data)
 
  **mutex**
 
-* ###### **核心特性**
-
+* **核心特性**
   * **独占访问**：同一时刻仅允许一个线程持有锁，严格互斥
   * **休眠机制**：竞争失败时线程进入睡眠状态，由内核调度器管理唤醒，避免忙等待
   * **优先级继承**：支持优先级继承，防止低优先级线程持有锁时导致高优先级线程阻塞（优先级反转问题）
-
-* ###### **三级路径优化**
-
+  
+* **三级路径优化**
   * **快速路径**：无竞争时通过原子操作（`cmpxchg`）直接获取锁
   * **中速路径（乐观自旋）**：基于 MCS 锁实现自旋等待，减少上下文切换开销
   * **慢速路径**：竞争激烈时休眠并加入等待队列
 
 **rwmutex**
 
-* ###### **核心特性**
-
+* **核心特性**
   * **读写分离**：
     * **读锁（RLock）**：允许多个线程并发读，无互斥
     * **写锁（Lock）**：独占模式，阻塞所有读写操作
-
+  
   * **公平性策略**：
     * **读者优先**：默认模式，可能引致写者饥饿
     * **写者优先**：Linux 4.16+ 支持 `RWSEM_WRITER_BIAS`，减少写者等待时间
-
-* ###### **性能优化**
-
+  
+* **性能优化**
   * **乐观自旋（OSQ）**：
     * 读多写少时，读者通过 MCS 队列自旋等待，减少休眠
     * 写者自旋受限（因需等待所有读者退出）
-
+  
   * **非自旋标记（NONSPINNABLE）**：
     * 读者过多或等待超时时标记锁为不可自旋，强制进入休眠路径
 
 **rwsem**
 
-* ###### **与 RWMutex 的差异**
+* **与 RWMutex 的差异**
 
   * **信号量语义**：`rwsem` 是**可睡眠的读写锁**，而 `rwlock`（自旋锁）仅适用于短临界区
 
@@ -1860,7 +1859,7 @@ int high_prio_thread(void *data)
     count 按位划分：低比特标识写者（RWSEM_FLAG_WAITERS），高位记录读者数量
     ```
 
-  ###### **关键机制**
+  **关键机制**
 
   * **批量唤醒**：释放读锁时，一次性唤醒等待队列中所有读者（即使队列中有写者插队）
   * **锁传递（Handoff）**：写者释放时若检测到等待队列，直接将锁传递给队首任务（通过 `MUTEX_FLAG_HANDOFF`）
