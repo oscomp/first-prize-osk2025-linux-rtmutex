@@ -1087,12 +1087,12 @@ int high_prio_thread(void *data)
 </div> 
 
 
-
  <div style="text-align:center">
-  <img src="./img/根目录.png" alt="图示" width="700">
+  <img src="./img/子目录.png" alt="图示" width="700">
   <br>
   <em>图 10.2 子目录</em>
 </div> 	
+
 
 
 ## 11. 创新点
