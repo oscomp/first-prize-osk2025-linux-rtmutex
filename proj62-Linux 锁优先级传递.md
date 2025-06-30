@@ -1176,10 +1176,6 @@ int high_prio_thread(void *data)
 
 
 
-
-
-
-
 ### 12.2 rwmutex 和 rb_rwmutex时延对比
 
 
@@ -1188,14 +1184,55 @@ int high_prio_thread(void *data)
 
 
 
+### 12.4 死锁链路日志及其Mermaid 可视化
+
+<div style="text-align:center">
+ <img src="./img/rb_mutex死锁.png" alt="图示" width="1000">
+ <br>
+ <em>图 12.4 死锁机制</em>
+</div> 	
+
+**让死锁看得见、看得懂、查得块、修得准**
+
+**图12.4说明**
+
+- rbm_t1(pid=13375)：线程1，持有/等待某个锁。
+
+- [lock 000000004e8bb1c0]：锁A的内存地址。
+
+- rbm_t2(pid=13376)：线程2，持有/等待另一个锁。
+
+- [lock 00000000bd0ed82d]：锁B的内存地址。
+
+- rbm_t1(pid=13375)：回到线程1，形成环路（死锁)
+
+- **Mermaid 可视化链**:
+
+  > graph TD;
+  >   T13375["rbm_t1(pid=13375)"];
+  >   T13375-->|lock 000000004e8bb1c0|T13376;
+  >   L000000004e8bb1c0["lock 000000004e8bb1c0"];
+  >   T13376["rbm_t2(pid=13376)"];
+  >   T13376-->|lock 00000000bd0ed82d|T13375;
+  >   L00000000bd0ed82d["lock 00000000bd0ed82d"];
+  >   T13375["rbm_t1(pid=13375)"]
+
+  - 节点：T13375、T13376 表示线程，Lxxxx 表示锁
+
+  - 箭头：T13375 -->|lock 000000004e8bb1c0| T13376 表示 T13375 等待 T13376 持有的锁
+
+  - 环路：箭头最终回到起点，表示死锁
+
+
+
 
 ## 13. 效果呈现——视频演示
 
 - 此模块内容附上百度网盘链接以展示基本功能实现效果。
 
-- [！视频文件点这里直达 ！](https://pan.baidu.com/s/1u-9w99XCO6ZT2nRdnjsZnA?pwd=jt1f)
+- [！视频文件点这里直达 ！]()
 
-- 百度网盘提取码: jt1f
+- 百度网盘提取码: 
 
   
 
