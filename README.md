@@ -121,8 +121,11 @@
 [!点击此处跳转仓库!](https://github.com/miwumiwumilumilelu/PriChain)
 
 ## 演示视频
-[!点击此处跳转视频!](https://pan.baidu.com/s/1ZIzziGzX2nPsHAJfGUcOSA?pwd=0531)
+[!点击此处跳转视频1（精简版）!](https://pan.baidu.com/s/1ZIzziGzX2nPsHAJfGUcOSA?pwd=0531)
 - 百度网盘提取码: 0531
+
+[!点击此处跳转视频2（讲解版）!](https://pan.baidu.com/s/12Rqxtuzu2J_XnAWs8-Yy_A?pwd=tv25)
+- 百度网盘提取码: tv25
 
 ## 其他说明
 > 补丁发送到社区主线(可选)
