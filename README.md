@@ -118,9 +118,11 @@
 
 ## 仓库
 同步更新GitHub协作库
-[!点击此处跳转!](https://github.com/miwumiwumilumilelu/PriChain)
+[!点击此处跳转仓库!](https://github.com/miwumiwumilumilelu/PriChain)
 
 ## 演示视频
+[!点击此处跳转视频!](https://pan.baidu.com/s/1ZIzziGzX2nPsHAJfGUcOSA?pwd=0531)
+- 百度网盘提取码: 0531
 
 ## 其他说明
 > 补丁发送到社区主线(可选)

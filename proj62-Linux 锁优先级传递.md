@@ -1390,9 +1390,9 @@ int high_prio_thread(void *data)
 
 - 此模块内容附上百度网盘链接以展示基本功能实现效果。
 
-- [！视频文件点这里直达 ！]()
+- [！视频文件点这里直达 ！](https://pan.baidu.com/s/1ZIzziGzX2nPsHAJfGUcOSA?pwd=0531)
 
-- 百度网盘提取码: 
+- 百度网盘提取码: 0531
 
 - [！ppt点这里直达 ！](./proj62-Linux%20锁优先级传递.pptx)
   
