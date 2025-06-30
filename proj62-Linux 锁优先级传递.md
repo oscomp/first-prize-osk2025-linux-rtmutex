@@ -1139,8 +1139,9 @@ int high_prio_thread(void *data)
 <div style="text-align:center">
  <img src="./img/mutex翻转现象.png" alt="图示" width="700">
  <br>
- <em>图 12.1 mutex翻转现象</em>
+ <em>图 12.1.1 mutex翻转现象</em>
 </div> 	
+
 
 
 **Acquierd lcok at time** : 15194023862335 ns
@@ -1158,8 +1159,9 @@ int high_prio_thread(void *data)
 <div style="text-align:center">
  <img src="./img/rb翻转通过.png" alt="图示" width="700">
  <br>
- <em>图 12.2 rbmutex继承链</em>
+ <em>图 12.1.2 rbmutex继承链</em>
 </div> 	
+
 
 
 
@@ -1171,6 +1173,8 @@ int high_prio_thread(void *data)
 * **锁等待时延**=5587526912668 ns−5587004785347 ns=522,127,321ns
 
   换算成毫秒（ms）：**522.1 ms**
+  
+  
 
 **经过相同测试程序比较，较原生锁时延降低了约 44.05%**
 
@@ -1178,9 +1182,167 @@ int high_prio_thread(void *data)
 
 ### 12.2 rwmutex 和 rb_rwmutex时延对比
 
+<div style="text-align:center">
+ <img src="./img/rwlock测试结果.png" alt="图示" width="700">
+ <br>
+ <em>图 12.2.1 rwlock测试结果</em>
+</div> 	
+
+* **RWLOCK R1**
+
+**Acquired lock at time** : 1751268026526058000 ns
+
+**Attempting to acquire lock at time** : 1751268026524606000 ns
+
+- 锁等待时延 = 1751268026526058000 ns − 1751268026524606000 ns = 1,453,000 ns
+
+换算成微秒（us）：1,453 μs
+
+换算成毫秒（ms）：**1.45 ms**
+
+
+
+* **RWLOCK R2**
+
+**Acquired lock at time** : 1751268026527270000 ns
+
+**Attempting to acquire lock at time** : 1751268026524965000 ns
+
+- 锁等待时延 = 1751268026527270000 ns − 1751268026524965000 ns = 2,305,000 ns
+
+换算成微秒（us）：2,305 μs
+
+换算成毫秒（ms）：**2.31 ms**
+
+
+
+<div style="text-align:center">
+ <img src="./img/rbrwmutex测试结果1.png" alt="图示" width="700">
+ <br>
+ <em>图 12.2.2 rbrwmutex测试结果1</em>
+</div> 	
+
+<div style="text-align:center">
+ <img src="./img/rbrwmutex测试结果2.png" alt="图示" width="700">
+ <br>
+ <em>图 12.2.3 rbrwmutex测试结果2</em>
+</div> 	
+
+**L1（rw_reader1）获取读锁时延**
+
+**Attempting to acquire read lock at time:** 1751269047317164000 ns
+
+**Acquired read lock at time**: 1751269047336776000 ns
+
+* 锁等待时延 = 1751269047336776000 ns − 1751269047317164000 ns = 1,961,600 ns
+
+换算成毫秒（ms）：**1.96 ms**
+
+
+
+**L2（rw_reader2）获取读锁时延**
+
+**Attempting to acquire read lock at time**: 1751269047319217000 ns
+
+**Acquired read lock at time**: 1751269047342689000 ns
+
+- 锁等待时延 = 1751269047342689000 ns − 1751269047319217000 ns = 2,347,200 ns
+
+换算成毫秒（ms）：**2.35 ms**
+
+
+
+**L1（rw_reader1）释放读锁时延**
+
+**Before read unlock at time**: 1751269047579698000 ns
+
+**After read unlock at time**: 1751269047601694000 ns
+
+- 释放操作耗时 = 1751269047601694000 ns − 1751269047579698000 ns = 2,199,600 ns
+
+换算成毫秒（ms）：**2.20 ms**
+
+
+
+**L2（rw_reader2）释放读锁时延**
+
+**Before read unlock at time**: 1751269047721004000 ns
+
+**After read unlock at time**: 1751269047727149000 ns
+
+- 释放操作耗时 = 1751269047727149000 ns − 1751269047721004000 ns = 614,500 ns
+
+换算成毫秒（ms）：**0.61 ms**
+
+
+
+**未设计极端的优先级翻转场景，故PI机制优势在这组测试中未表现出来**，故测试程序还需要改进
+
 
 
 ### 12.3  rwsem 和 rb_rwsem时延对比
+
+<div style="text-align:center">
+ <img src="./img/rwsem测试结果.png" alt="图示" width="700">
+ <br>
+ <em>图 12.3.1 rwsem测试结果</em>
+</div> 	
+
+* **RWSEM R1:**
+
+**Acquired lock at time** : 1751266823020632000 ns
+
+**Attempting to acquire lock at time** : 1751266822515723000 ns
+
+- **锁等待时延** = 1751266823020632000 ns − 1751266822515723000 ns = 504,509,000 ns
+
+换算成毫秒（ms）：**504.5 ms**
+
+
+
+* **RWSEM R2:**
+
+**Acquired lock at time** : 1751266823020442000 ns
+
+**Attempting to acquire lock at time** : 1751266822516179000 ns
+
+- **锁等待时延** = 1751266823020442000 ns − 1751266822516179000 ns = 504,263,000 ns
+
+换算成毫秒（ms）：**504.3 ms**
+
+
+
+<div style="text-align:center">
+ <img src="./img/rb_rwsem测试结果.png" alt="图示" width="700">
+ <br>
+ <em>图 12.3.2 rb_rwsem测试结果</em>
+</div> 	
+
+* **RWSEM-PI R1**
+
+**Acquired lock at time** : 1751267365104274000 ns
+
+**Attempting to acquire lock at time** : 1751267364590159000 ns
+
+- 锁等待时延 = 1751267365104274000 ns − 1751267364590159000 ns = 514,115,000 ns
+
+换算成毫秒（ms）：**514.1 ms**
+
+
+
+* **RWSEM-PI R2**
+
+**Acquired lock at time** : 1751267365106438000 ns
+
+**Attempting to acquire lock at time** : 1751267364590399000 ns
+
+- 锁等待时延 = 1751267365106438000 ns − 1751267364590399000 ns = 515,839,000 ns
+
+换算成毫秒（ms）：**515.8 ms**
+
+
+
+**未设计极端的优先级翻转场景，故PI机制优势在这组测试中未表现出来**，故测试程序还需要改进
 
 
 
