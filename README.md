@@ -103,6 +103,7 @@
 
 ### 文档内容
 * [!文档!](proj62-Linux%20锁优先级传递.md)
+* [!幻灯片！](./proj62-Linux%20锁优先级传递.pptx)
 
 ### 代码内容
 * [!rb_mutex!](./drivers/PriChain_codes/rb_mutex/rb_mutex.c)
