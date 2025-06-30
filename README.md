@@ -35,41 +35,57 @@
 ## 仓库文件树说明
 ```
 ├── README.md
-├── drivers
-│   ├── rb_mutex
-│   │   ├── Kconfig
-│   │   ├── Makefile
-│   │   └── rb_mutex.c
-│   ├── rb_rwmutex
-│   │   ├── Kconfig
-│   │   ├── Makefile
-│   │   └── rb_rwmutex.c
-│   └── rb_rwsem
-│       ├── Kconfig
-│       ├── Makefile
-│       └── rb_rwsem.c
-├── envr                        // 环境配置相关文件
-│   
-├── img                         // 图片文件,用于文档展示
-│   
+├── drivers                                      # 驱动代码
+│   ├── Kconfig
+│   ├── Makefile
+│   └── PriChain_codes
+│       ├── Makefile
+│       ├── rb_mutex
+│       │   ├── Kconfig
+│       │   ├── Makefile
+│       │   └── rb_mutex.c
+│       ├── rb_rwmutex
+│       │   ├── Kconfig
+│       │   ├── Makefile
+│       │   └── rb_rwmutex.c
+│       └── rb_rwsem
+│           ├── Kconfig
+│           ├── Makefile
+│           └── rb_rwsem.c
+├── envr                                         # 测试环境配置
+│   
+├── img                                          # 图片文件辅助文档阅读
+│   
 ├── include
-│   └── linux
-│       ├── rb_mutex.h
-│       ├── rb_rwmutex.h
-│       └── rb_rwsem.h
-├── log                         // 日志文件 5.18-6.30
-|
-├── proj62-Linux 锁优先级传递.md
-└── test
-    ├── rb_mutex_user
-    │   ├── Makefile
-    │   └── rb_mutex_user.c
-    ├── rb_rwmutex_user
-    │   ├── Makefile
-    │   └── rb_rwmutex_user.c
-    └── rb_rwsem_user
+│   └── linux
+│       ├── rb_mutex.h
+│       ├── rb_rwmutex.h
+│       └── rb_rwsem.h
+├── log                                          # 日志文件
+│   
+├── proj62-Linux 锁优先级传递.md                  # 项目文档
+└── tests                                        # 测试程序
+    ├── mutex
+    │   ├── Makefile
+    │   └── mutex_test.c
+    ├── rb_mutex
+    │   ├── Makefile
+    │   └── rb_mutex_test.c
+    ├── rb_rwmutex
+    │   ├── Makefile
+    │   └── rb_rwmutex_test.c
+    ├── rb_rwsem
+    │   ├── Makefile
+    │   └── rb_rwsem_test.c
+    ├── rtmutex
+    │   ├── Makefile
+    │   └── rtmutex_test.c
+    ├── rwlock
+    │   ├── Makefile
+    │   └── rwlock_test.c
+    └── rwsem
         ├── Makefile
-        └── rb_rwsem_user.c
+        └── rwsem_test.c
 ```
 
 ## 核心文件说明
@@ -80,7 +96,10 @@
 * [!rb_mutex!](./drivers/PriChain_codes/rb_mutex/rb_mutex.c)
 * [!rb_rwmutex!](./drivers/PriChain_codes/rb_rwmutex/rb_rwmutex.c)
 * [!rb_rwsem!](./drivers/PriChain_codes/rb_rwsem/rb_rwsem.c)
-* [!rb_mutex_test!](./tests/rb_mute)
-* [!rb_rwmutex_test!](./tests/rb_rwmutex_user/rb_rwmutex_user.c)
-* [!rb_rwsem_test!](./tests/rb_rwsem_user/rb_rwsem_user.c)
+* [!mutex_test!](./tests/mutex/mutex_test.c)
+* [!rb_mutex_test!](./tests/rb_mutex/rb_mutex_test.c)
+* [!rwlock_test!](./tests/rwlock/rwlock_test.c)
+* [!rb_rwmutex_test!](./tests/rb_rwmutex/rb_rwmutex_test.c)
+* [!rwsem_test!](./tests/rwsem/rwsem_test.c)
+* [!rb_rwsem_test!](./tests/rb_rwsem/rb_rwsem_test.c)
 
