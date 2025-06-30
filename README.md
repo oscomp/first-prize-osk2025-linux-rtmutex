@@ -74,13 +74,13 @@
 
 ## 核心文件说明
 ### 文档内容
-* [文档](proj62-Linux%20锁优先级传递.md)
+* [!文档!](proj62-Linux%20锁优先级传递.md)
 
 ### 代码内容
-* [rb_mutex](./drivers/rb_mutex/rb_mutex.c)
-* [rb_rwmutex](./drivers/rb_rwmutex/rb_rwmutex.c)
-* [rb_rwsem](./drivers/rb_rwsem/rb_rwsem.c)
-* [rb_mutex_test](./test/rb_mutex_user/rb_mutex_user.c)
-* [rb_rwmutex_test](./test/rb_rwmutex_user/rb_rwmutex_user.c)
-* [rb_rwsem_test](./test/rb_rwsem_user/rb_rwsem_user.c)
+* [!rb_mutex!](./drivers/PriChain_codes/rb_mutex/rb_mutex.c)
+* [!rb_rwmutex!](./drivers/PriChain_codes/rb_rwmutex/rb_rwmutex.c)
+* [!rb_rwsem!](./drivers/PriChain_codes/rb_rwsem/rb_rwsem.c)
+* [!rb_mutex_test!](./tests/rb_mute)
+* [!rb_rwmutex_test!](./tests/rb_rwmutex_user/rb_rwmutex_user.c)
+* [!rb_rwsem_test!](./tests/rb_rwsem_user/rb_rwsem_user.c)
 
