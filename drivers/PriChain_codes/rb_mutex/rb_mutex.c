@@ -315,6 +315,7 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         mutex->owner = current;
         if (info) {
             info->waiting_on = NULL;
+            info->blocked_lock = NULL; // 获得锁后清空阻塞标记
             insert_held_lock(info, mutex, rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1);
         }
         spin_unlock(&mutex->lock);
@@ -322,7 +323,10 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
     }
 
     rb_mutex_enqueue(mutex, &self);
-    if (info) info->waiting_on = mutex;
+    if (info) {
+        info->waiting_on = mutex;
+        info->blocked_lock = mutex; // 进入等待时设置阻塞标记
+    }
     propagate_priority(mutex->owner, current->prio);
     spin_unlock(&mutex->lock);
 
@@ -334,6 +338,7 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
             mutex->owner = current;
             if (info) {
                 info->waiting_on = NULL;
+                info->blocked_lock = NULL; // 获得锁后清空阻塞标记
                 insert_held_lock(info, mutex, rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1);
             }
             spin_unlock(&mutex->lock);
@@ -360,6 +365,7 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
 
     if (info) {
         remove_held_lock(info, mutex);
+        info->blocked_lock = NULL; // 释放锁时清空阻塞标记
         if (!task_still_blocking_others(current))
             need_restore = true;
     }
@@ -373,8 +379,6 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
     spin_unlock(&mutex->lock);
 
     if (need_restore&&restore_priority(current)){
-
-    
          set_current_state(TASK_UNINTERRUPTIBLE);
         schedule_timeout(usecs_to_jiffies(20));
         __set_current_state(TASK_RUNNING);

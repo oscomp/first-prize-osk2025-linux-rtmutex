@@ -37,6 +37,7 @@ struct rb_task_info {
     int original_prio;
     struct rb_root held_locks;
     struct hlist_node hnode;
+    struct rb_mutex *blocked_lock; // 当前任务阻塞在哪个锁上
 };
 
 #define RB_MUTEX_DEADLOCK_ERR -1002
