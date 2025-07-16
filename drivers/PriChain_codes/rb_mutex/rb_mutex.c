@@ -154,41 +154,23 @@ void rb_mutex_dequeue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
     update_top_waiter_prio(mutex);
 }
 
-void propagate_priority(struct task_struct *owner, int incoming_prio) {
-    struct rb_task_info *info;
-    int combined_prio;
+void propagate_priority_chain(struct task_struct *task, int new_prio) {
+    struct rb_task_info *info = get_task_info(task);
+    if (!info) return;
 
-    if (!owner)
-        return;
-
-    info = ensure_task_info(owner);
-    if (!info)
-        return;
-
-    // 合并当前持有的所有锁中最高等待者的优先级
-    combined_prio = get_effective_inherited_prio(info);
-
-    // 如果还有更高优先级的传入请求，合并到最小
-    if (combined_prio > 0)
-        combined_prio = min(combined_prio, incoming_prio);
-    else
-        combined_prio = incoming_prio;
-
-    // 如果第一次被继承，记录原始优先级
-    if (info->original_prio < 0)
-        info->original_prio = owner->prio;
-
-    // 真正执行优先级提升
-    if (combined_prio > 0 && owner->prio > combined_prio) {
-        pr_info("[rb_mutex] %s inherits prio %d (from %d)\n",
-                 owner->comm, combined_prio, owner->prio);
-        owner->prio = combined_prio;
-        wake_up_process(owner);
+    // 1. 提升当前任务优先级
+    if (new_prio < task->prio) {
+        if (info->original_prio == -1)
+            info->original_prio = task->prio;
+        task->prio = new_prio;
+        pr_info("[rb_mutex] %s inherits prio %d (from %d)\n", task->comm, new_prio, info->original_prio == -1 ? task->prio : info->original_prio);
+        wake_up_process(task);
     }
 
-    // 继续沿链递归传递
-    if (info->waiting_on && info->waiting_on->owner)
-        propagate_priority(info->waiting_on->owner, combined_prio);
+    // 2. 递归传递给 blocked_lock 的 owner
+    if (info->blocked_lock && info->blocked_lock->owner) {
+        propagate_priority_chain(info->blocked_lock->owner, new_prio);
+    }
 }
 
 bool task_still_blocking_others(struct task_struct *task) {
@@ -208,6 +190,29 @@ bool task_still_blocking_others(struct task_struct *task) {
 
     return blocking;
 }
+
+void restore_priority_chain(struct task_struct *task) {
+    struct rb_task_info *info = get_task_info(task);
+    if (!info) return;
+
+    // 恢复当前任务优先级
+    if (info->original_prio != -1) {
+        pr_info("[rb_mutex] %s restore prio to %d\n", task->comm, info->original_prio);
+        task->prio = info->original_prio;
+        info->original_prio = -1;
+    }
+
+    // 递归恢复链路下游
+    struct rb_node *node = rb_first(&info->held_locks);
+    while (node) {
+        struct rb_held_lock *hl = rb_entry(node, struct rb_held_lock, node);
+        if (hl->mutex->owner) {
+            restore_priority_chain(hl->mutex->owner);
+        }
+        node = rb_next(node);
+    }
+}
+
 bool restore_priority(struct task_struct *task) {
     struct rb_task_info *info;
     int inherited;
@@ -295,6 +300,23 @@ static int rb_mutex_detect_deadlock(struct rb_mutex *mutex, struct task_struct *
     return 0;
 }
 
+int check_deadlock_chain(struct rb_mutex *mutex, struct task_struct *self) {
+    struct task_struct *cur = self;
+    int depth = 0;
+    while (depth < 64) {
+        struct rb_task_info *info = get_task_info(cur);
+        if (!info) break;
+        if (info->blocked_lock == mutex) {
+            pr_warn("[rb_mutex] Deadlock detected: chain too deep or cycle found\n");
+            return -1;
+        }
+        if (!info->blocked_lock) break;
+        cur = info->blocked_lock->owner;
+        depth++;
+    }
+    return 0;
+}
+
 int rb_mutex_lock(struct rb_mutex *mutex) {
     DEFINE_WAIT(wait);
     struct rb_mutex_waiter self;
@@ -302,7 +324,7 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
 
     // --- 死锁检测 ---
     spin_lock(&mutex->lock);
-    if (rb_mutex_detect_deadlock(mutex, current)) {
+    if (check_deadlock_chain(mutex, current)) {
         spin_unlock(&mutex->lock);
         return RB_MUTEX_DEADLOCK_ERR;
     }
@@ -327,7 +349,7 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         info->waiting_on = mutex;
         info->blocked_lock = mutex; // 进入等待时设置阻塞标记
     }
-    propagate_priority(mutex->owner, current->prio);
+    propagate_priority_chain(mutex->owner, current->prio); // 替换原有的 propagate_priority
     spin_unlock(&mutex->lock);
 
     for (;;) {
@@ -378,8 +400,9 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
 
     spin_unlock(&mutex->lock);
 
-    if (need_restore&&restore_priority(current)){
-         set_current_state(TASK_UNINTERRUPTIBLE);
+    if (need_restore) {
+        restore_priority_chain(current);
+        set_current_state(TASK_UNINTERRUPTIBLE);
         schedule_timeout(usecs_to_jiffies(20));
         __set_current_state(TASK_RUNNING);
     }
@@ -437,7 +460,7 @@ int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
 
     rb_mutex_enqueue(mutex, &self);
     if (info) info->waiting_on = mutex;
-    propagate_priority(mutex->owner, current->prio);
+    propagate_priority_chain(mutex->owner, current->prio); // 替换原有的 propagate_priority
     spin_unlock(&mutex->lock);
 
     for (;;) {
