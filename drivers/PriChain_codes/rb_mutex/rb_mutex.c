@@ -90,16 +90,16 @@ void remove_held_lock(struct rb_task_info *info, struct rb_mutex *mutex) {
  * 找最左子节点作为遍历起点，采用中序遍历，可以从最小节点配合rb_next遍历整棵树 这只是通用方法，即任务的锁红黑树排序没意义，以任何节点为起点都无关紧要
  * struct rb_held_lock hl = rb_entry(node, struct rb_held_lock, node);这样操作结构体本身会把结构体内容拷贝一份到栈上，作为副本hl修改不会影响真实节点
  */
-int get_effective_inherited_prio(struct rb_task_info *info) {
+ int get_effective_inherited_prio(struct rb_task_info *info) {
     struct rb_node *node = rb_first(&info->held_locks);
-    int max_prio = -1;
+    int max_prio = INT_MAX;
     while (node) {
         struct rb_held_lock *hl = rb_entry(node, struct rb_held_lock, node);
-        if (hl->top_waiter_prio > max_prio)
+        if (hl->top_waiter_prio < max_prio)
             max_prio = hl->top_waiter_prio;
         node = rb_next(node);
     }
-    return max_prio;
+    return (max_prio == INT_MAX) ? -1 : max_prio;
 }
 
 ///每次锁的等待队列有变化，就把最新的‘最着急等这把锁的人’的优先级，记到锁主人的账上
