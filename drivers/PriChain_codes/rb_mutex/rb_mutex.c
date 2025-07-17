@@ -19,9 +19,14 @@ MODULE_DESCRIPTION("RB-Tree Mutex System with Dynamic Instances, Priority Inheri
 static DEFINE_HASHTABLE(rb_task_table, RB_TASK_TABLE_BITS);
 static DEFINE_SPINLOCK(rb_task_table_lock);
 
-// 死锁统计
+///创新点:死锁统计
 static atomic_t rb_mutex_deadlock_count = ATOMIC_INIT(0);
 
+///已知锁，查找是否存在某个任务持有该锁节点 返回rb_held_lock结构体指针
+/* 
+ * root->某个任务的 held_locks 红黑树 ; mutex->某个任务持有的锁
+ * 指针比较大小，通过锁对象的地址
+ */
 struct rb_held_lock *find_held_lock(struct rb_root *root, struct rb_mutex *mutex) {
     struct rb_node *node = root->rb_node;
     while (node) {
@@ -36,6 +41,15 @@ struct rb_held_lock *find_held_lock(struct rb_root *root, struct rb_mutex *mutex
     return NULL;
 }
 
+///在某个任务的 held_locks 红黑树中插入一把新持有的锁
+/*
+ * info->指向该任务的锁信息结构体，mutex->要插入的锁对象，top_prio->该锁的最高等待者优先级
+ * 采用二级指针：插入节点时需要找到“父节点的左/右子树指针”，所以为了修改指针而使用，new是rb_node的二级指针
+ * kmalloc分配新的rb_held_lock结构体,GFP_ATOMIC保证原子性
+ * 填充新节点内容->mutex->指向锁对象，top_prio->该锁的最高等待者优先级
+ * 查找插入位置
+ * rb_link_node：把新节点挂到父节点的左/右子树 ; rb_insert_color：调整红黑树颜色，保证树的平衡性
+ */
 void insert_held_lock(struct rb_task_info *info, struct rb_mutex *mutex, int top_prio) {
     struct rb_node **new = &info->held_locks.rb_node, *parent = NULL;
     struct rb_held_lock *hl;
@@ -58,6 +72,11 @@ void insert_held_lock(struct rb_task_info *info, struct rb_mutex *mutex, int top
     rb_insert_color(&hl->node, &info->held_locks);
 }
 
+///从某个任务的 held_locks 红黑树中移除
+/*
+ * rb_erase 是内核红黑树的删除操作，把该节点从红黑树中移除
+ * kfree释放该节点占用的内存，防止内存泄漏
+ */
 void remove_held_lock(struct rb_task_info *info, struct rb_mutex *mutex) {
     struct rb_held_lock *hl = find_held_lock(&info->held_locks, mutex);
     if (!hl) return;
@@ -65,6 +84,12 @@ void remove_held_lock(struct rb_task_info *info, struct rb_mutex *mutex) {
     kfree(hl);
 }
 
+///计算某个任务持有的所有锁中，等待者的最高优先级
+/*
+ * rb_first获取最左节点 ; rb_next获取下一个节点,可以从任意节点开始，依次遍历整棵红黑树
+ * 找最左子节点作为遍历起点，采用中序遍历，可以从最小节点配合rb_next遍历整棵树 这只是通用方法，即任务的锁红黑树排序没意义，以任何节点为起点都无关紧要
+ * struct rb_held_lock hl = rb_entry(node, struct rb_held_lock, node);这样操作结构体本身会把结构体内容拷贝一份到栈上，作为副本hl修改不会影响真实节点
+ */
 int get_effective_inherited_prio(struct rb_task_info *info) {
     struct rb_node *node = rb_first(&info->held_locks);
     int max_prio = -1;
@@ -77,6 +102,13 @@ int get_effective_inherited_prio(struct rb_task_info *info) {
     return max_prio;
 }
 
+///每次锁的等待队列有变化，就把最新的‘最着急等这把锁的人’的优先级，记到锁主人的账上
+/*
+ * rb_mutex_top_waiter(mutex) 返回等待队列中优先级最高的等待者（即红黑树最左节点）
+ * 检查锁是否有 owner
+ * 获取 owner 的任务信息:通过 owner 任务指针，查找其 rb_task_info 结构体
+ * 在 owner 的 held_locks 红黑树中查找这把锁对应的节点
+ */
 void update_top_waiter_prio(struct rb_mutex *mutex) {
     struct rb_mutex_waiter *top = rb_mutex_top_waiter(mutex);
     int top_prio = top ? top->prio : -1;
@@ -91,7 +123,12 @@ void update_top_waiter_prio(struct rb_mutex *mutex) {
         hl->top_waiter_prio = top_prio;
     }
 }
+//------------------------------------------------------------------------------------------------------------------
 
+/*
+ * rb_task_table是全局哈希表，key是任务指针，value是rb_task_info结构体指针
+ * hash_for_each_possible 遍历哈希表，找到key为task的任务对应的rb_task_info结构体
+ */ 
 struct rb_task_info *get_task_info(struct task_struct *task) {
     struct rb_task_info *info;
     hash_for_each_possible(rb_task_table, info, hnode, (unsigned long)task) {
@@ -101,6 +138,7 @@ struct rb_task_info *get_task_info(struct task_struct *task) {
     return NULL;
 }
 
+///确保指定任务有对应的 rb_task_info 结构体，没有则分配并初始化一个
 struct rb_task_info *ensure_task_info(struct task_struct *task) {
     struct rb_task_info *info;
     unsigned long flags;
@@ -121,6 +159,12 @@ struct rb_task_info *ensure_task_info(struct task_struct *task) {
     return info;
 }
 
+//------------------------------------------------------------------------------------------------------------------
+
+///将一个等待者插入到锁的等待队列红黑树中，按优先级排序
+/*
+ * 这里修改之前错误，waiter->prio < entry->prio prio越小优先级越高
+*/
 void rb_mutex_enqueue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
     struct rb_node **new = &mutex->waiters.rb_node, *parent = NULL;
     struct rb_mutex_waiter *entry;
@@ -128,7 +172,7 @@ void rb_mutex_enqueue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
     while (*new) {
         parent = *new;
         entry = rb_entry(parent, struct rb_mutex_waiter, node);
-        if (waiter->prio > entry->prio)
+        if (waiter->prio < entry->prio)
             new = &(*new)->rb_left;
         else
             new = &(*new)->rb_right;
