@@ -164,7 +164,7 @@ struct rb_task_info *ensure_task_info(struct task_struct *task) {
 ///将一个等待者插入到锁的等待队列红黑树中，按优先级排序
 /*
  * 这里修改之前错误，waiter->prio < entry->prio prio越小优先级越高
-*/
+ */
 void rb_mutex_enqueue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
     struct rb_node **new = &mutex->waiters.rb_node, *parent = NULL;
     struct rb_mutex_waiter *entry;
@@ -183,8 +183,9 @@ void rb_mutex_enqueue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
     update_top_waiter_prio(mutex);
 }
 
+///返回等待队列中优先级最高的等待者 返回rb_mutex_waiter结构体指针
 struct rb_mutex_waiter *rb_mutex_top_waiter(struct rb_mutex *mutex) {
-    struct rb_node *node = mutex->waiters.rb_node;
+    struct rb_node *node = mutex->waiters.rb_node;  //  mutex->waiters: struct rb_root
     if (!node)
         return NULL;
     while (node->rb_left)
@@ -192,26 +193,29 @@ struct rb_mutex_waiter *rb_mutex_top_waiter(struct rb_mutex *mutex) {
     return rb_entry(node, struct rb_mutex_waiter, node);
 }
 
+///将指定等待者从互斥锁的等待队列中移除，并更新该锁的最高等待者优先级
 void rb_mutex_dequeue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
     rb_erase(&waiter->node, &mutex->waiters);
     waiter->node.rb_left = waiter->node.rb_right = NULL;
     update_top_waiter_prio(mutex);
 }
 
+///处理多级锁依赖,递归优先级继承链
 void propagate_priority_chain(struct task_struct *task, int new_prio) {
     struct rb_task_info *info = get_task_info(task);
     if (!info) return;
 
-    // 1. 提升当前任务优先级
+    // 提升当前任务优先级
     if (new_prio < task->prio) {
-        if (info->original_prio == -1)
+        if (info->original_prio == -1) // -1表还没有保存过原始优先级，即保存第一次提升前的优先级
             info->original_prio = task->prio;
         task->prio = new_prio;
         pr_info("[rb_mutex] %s inherits prio %d (from %d)\n", task->comm, new_prio, info->original_prio == -1 ? task->prio : info->original_prio);
         wake_up_process(task);
     }
 
-    // 2. 递归传递给 blocked_lock 的 owner
+    // 递归传递给 blocked_lock 的 owner
+    // 如果当前任务正被某个锁阻塞（blocked_lock 非空），并且该锁有持有者（owner 非空），则递归传播优先级
     if (info->blocked_lock && info->blocked_lock->owner) {
         propagate_priority_chain(info->blocked_lock->owner, new_prio);
     }
