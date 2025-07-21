@@ -326,7 +326,14 @@ void rb_mutex_init(struct rb_mutex *mutex) {
     init_waitqueue_head(&mutex->wait_queue);
 }
 
-// 死锁检测：沿owner->waiting_on链查找是否有环路，并打印链路
+///检测当前加锁请求是否会导致死锁，打印死锁链路
+/*
+ * chain 用于文本描述，mermaid 用于可视化
+ * prev_node记录上一节点的名字
+ * owner -> waiting_on 沿链路每走一步遍历, 记录链路文本和Mermaid可视化描述
+ * 若发现owner回到self, 说明形成了环路即死锁, 打印链路和可视化描述
+ * 约束: 如果递归深度超过 64，认为链路过长，可能有 bug，防止死循环
+ */
 static int rb_mutex_detect_deadlock(struct rb_mutex *mutex, struct task_struct *self) {
     struct rb_mutex *cur_mutex = mutex;
     struct task_struct *owner;
@@ -365,7 +372,7 @@ static int rb_mutex_detect_deadlock(struct rb_mutex *mutex, struct task_struct *
     return 0;
 }
 
-///检查死锁链路
+///较上面函数：适合递归检测深层死锁
 /*
  * 遍历任务的 blocked_lock 链，检查是否存在环路
  */
@@ -386,10 +393,30 @@ int check_deadlock_chain(struct rb_mutex *mutex, struct task_struct *self) {
     return 0;
 }
 
+///获取 rb_mutex 互斥锁，支持优先级继承链、递归死锁检测
+/*
+ * 先采用深度死锁检测方案，如有环路则直接返回错误码
+ * rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1 返回当前锁等待队列中优先级最高的等待者（如果有），否则为 NULL
+ * 1. 死锁检测
+    2. if (锁空闲) {
+        直接获得锁，初始化状态，返回成功
+    } else {
+        插入等待队列，设置等待状态
+        递归传播优先级
+        while (未获得锁) {
+            阻塞等待
+            if (锁空闲 && 自己优先级最高) {
+                获得锁，清理状态，退出循环
+            }
+        }
+        退出等待队列
+        返回成功
+    }
+ */
 int rb_mutex_lock(struct rb_mutex *mutex) {
     DEFINE_WAIT(wait);
-    struct rb_mutex_waiter self;
-    struct rb_task_info *info = ensure_task_info(current);
+    struct rb_mutex_waiter self; // 内核等待队列节点，用于后续阻塞/唤醒当前任务
+    struct rb_task_info *info = ensure_task_info(current); // 获取当前任务的 rb_task_info 结构体,如果没有则分配并初始化一个
 
     // --- 死锁检测 ---
     spin_lock(&mutex->lock);
@@ -397,17 +424,16 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         spin_unlock(&mutex->lock);
         return RB_MUTEX_DEADLOCK_ERR;
     }
-    // ... existing code ...
     self.task = current;
     self.prio = current->prio;
     INIT_LIST_HEAD(&self.list);
 
     if (!mutex->owner) {
-        mutex->owner = current;
+        mutex->owner = current; // 当前任务获得锁 
         if (info) {
             info->waiting_on = NULL;
             info->blocked_lock = NULL; // 获得锁后清空阻塞标记
-            insert_held_lock(info, mutex, rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1);
+            insert_held_lock(info, mutex, rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1); // 把这新获得的锁插入到当前任务的 held_locks 红黑树中
         }
         spin_unlock(&mutex->lock);
         return 0;
@@ -418,15 +444,17 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         info->waiting_on = mutex;
         info->blocked_lock = mutex; // 进入等待时设置阻塞标记
     }
-    propagate_priority_chain(mutex->owner, current->prio); // 替换原有的 propagate_priority
+    propagate_priority_chain(mutex->owner, current->prio); // 递归传播优先级继承链，提升 owner 及其上游 owner 的优先级
     spin_unlock(&mutex->lock);
 
+    // 无限循环，直到当前任务获得锁为止
     for (;;) {
         prepare_to_wait(&mutex->wait_queue, &wait, TASK_UNINTERRUPTIBLE);
         spin_lock(&mutex->lock);
         if (mutex->owner == NULL && rb_mutex_top_waiter(mutex) == &self) {
             rb_mutex_dequeue(mutex, &self);
             mutex->owner = current;
+
             if (info) {
                 info->waiting_on = NULL;
                 info->blocked_lock = NULL; // 获得锁后清空阻塞标记
@@ -435,9 +463,11 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
             spin_unlock(&mutex->lock);
             break;
         }
+        // 解锁互斥锁结构体,调用 schedule()，让出 CPU，当前任务进入休眠，等待被唤醒
         spin_unlock(&mutex->lock);
         schedule();
     }
+    // 退出等待队列，恢复任务状态
     finish_wait(&mutex->wait_queue, &wait);
     return 0;
 }
