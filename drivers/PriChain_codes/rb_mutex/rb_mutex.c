@@ -397,21 +397,24 @@ int check_deadlock_chain(struct rb_mutex *mutex, struct task_struct *self) {
 /*
  * 先采用深度死锁检测方案，如有环路则直接返回错误码
  * rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1 返回当前锁等待队列中优先级最高的等待者（如果有），否则为 NULL
- * 1. 死锁检测
-    2. if (锁空闲) {
-        直接获得锁，初始化状态，返回成功
-    } else {
-        插入等待队列，设置等待状态
-        递归传播优先级
-        while (未获得锁) {
-            阻塞等待
-            if (锁空闲 && 自己优先级最高) {
-                获得锁，清理状态，退出循环
-            }
-        }
-        退出等待队列
-        返回成功
-    }
+  rb_mutex_lock(mutex):
+     死锁检测
+     if (锁空闲):
+         owner = 当前任务
+         清空等待/阻塞状态
+         插入 held_locks
+         return 成功
+     else:
+         插入等待队列（按优先级）
+         设置等待/阻塞状态
+         递归传播优先级
+         while (未获得锁):
+             阻塞等待
+             if (锁空闲 && 自己优先级最高):
+                 获得锁，清理状态
+                 break
+         退出等待队列
+         return 成功
  */
 int rb_mutex_lock(struct rb_mutex *mutex) {
     DEFINE_WAIT(wait);
@@ -468,15 +471,35 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         schedule();
     }
     // 退出等待队列，恢复任务状态
-    finish_wait(&mutex->wait_queue, &wait);
+    finish_wait(&mutex->wait_queue, &wait); // Linux 内核中的一个等待队列辅助函数，用于将当前任务从等待队列中移除，并恢复其调度状态
     return 0;
 }
 
+///解锁、等待者唤醒、优先级恢复等核心功能
+/*
+    if (当前任务不是 owner):
+        return
+
+    释放锁（owner = NULL）
+    从 held_locks 移除该锁
+    清空 blocked_lock
+
+    if (当前任务不再阻塞其他任务):
+        标记需要恢复优先级
+
+    if (等待队列非空):
+        唤醒优先级最高的等待者
+
+    if (需要恢复优先级):
+        递归恢复优先级
+        短暂让出 CPU
+ */
 void rb_mutex_unlock(struct rb_mutex *mutex) {
     struct rb_task_info *info = get_task_info(current);
     struct rb_mutex_waiter *next = NULL;
-    bool need_restore = false;
+    bool need_restore = false; // need_restore 标记是否需要恢复优先级
 
+    // 检查当前任务是否是锁的 owner，只有owner才能解锁
     spin_lock(&mutex->lock);
     if (mutex->owner != current) {
         spin_unlock(&mutex->lock);
@@ -484,6 +507,7 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
     }
     mutex->owner = NULL;
 
+    // 移除持有锁，判断是否需要恢复优先级
     if (info) {
         remove_held_lock(info, mutex);
         info->blocked_lock = NULL; // 释放锁时清空阻塞标记
@@ -491,6 +515,7 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
             need_restore = true;
     }
 
+    // 如果等待队列不为空：唤醒等待队列中优先级最高的等待者
     if (!RB_EMPTY_ROOT(&mutex->waiters)) {
         next = rb_mutex_top_waiter(mutex);
         if (next && next->task)
@@ -499,6 +524,7 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
 
     spin_unlock(&mutex->lock);
 
+    // 递归恢复优先级（need_restore判断可选）
     if (need_restore) {
         restore_priority_chain(current);
         set_current_state(TASK_UNINTERRUPTIBLE);
@@ -507,7 +533,11 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
     }
 }
 
-
+///尝试获取锁，不阻塞，成功返回1，失败返回0
+/*
+ * rb_mutex_trylock 是非阻塞的试探性加锁函数，锁被占用时立即返回，不涉及优先级继承和等待队列
+ * rb_mutex_lock 是阻塞型加锁，支持优先级继承链和等待队列管理，保证高优先级任务不会被低优先级任务长期阻塞
+ */
 int rb_mutex_trylock(struct rb_mutex *mutex) {
     int success = 0;
     struct rb_task_info *info = ensure_task_info(current);
@@ -525,6 +555,19 @@ int rb_mutex_trylock(struct rb_mutex *mutex) {
     return success;
 }
 
+///相较rb_mutex_lock，支持超时机制
+/*
+ * 超时机制：if (time_after(jiffies, deadline)) {
+            spin_lock(&mutex->lock);
+            rb_mutex_dequeue(mutex, &self);
+            spin_unlock(&mutex->lock);
+
+            if (info) info->waiting_on = NULL;
+            finish_wait(&mutex->wait_queue, &wait);
+            return -ETIMEDOUT;
+        }
+        schedule_timeout(msecs_to_jiffies(10));
+ */
 int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
     DEFINE_WAIT(wait);
     struct rb_mutex_waiter self;
@@ -537,7 +580,7 @@ int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
         spin_unlock(&mutex->lock);
         return RB_MUTEX_DEADLOCK_ERR;
     }
-    // ... existing code ...
+
     if (mutex->owner == current) {
         pr_warn("[rb_mutex] Deadlock detected: %s tried to re-lock\n", current->comm);
         spin_unlock(&mutex->lock);
@@ -559,7 +602,7 @@ int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
 
     rb_mutex_enqueue(mutex, &self);
     if (info) info->waiting_on = mutex;
-    propagate_priority_chain(mutex->owner, current->prio); // 替换原有的 propagate_priority
+    propagate_priority_chain(mutex->owner, current->prio);
     spin_unlock(&mutex->lock);
 
     for (;;) {
