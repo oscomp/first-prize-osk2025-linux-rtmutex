@@ -221,6 +221,11 @@ void propagate_priority_chain(struct task_struct *task, int new_prio) {
     }
 }
 
+///检查任务是否还在阻塞其他任务
+/*
+ * 遍历哈希表，找到key为task的任务对应的rb_task_info结构体
+ * 检查该任务是否在等待其他任务持有的锁
+ */
 bool task_still_blocking_others(struct task_struct *task) {
     struct rb_task_info *info;
     bool blocking = false;
@@ -239,6 +244,11 @@ bool task_still_blocking_others(struct task_struct *task) {
     return blocking;
 }
 
+///恢复优先级链
+/*
+ * 恢复当前任务优先级,如果 original_prio 有效，说明之前发生过优先级继承:恢复任务优先级到 original_prio，并清空 original_prio 字段
+ * 递归恢复链路下游:遍历当前任务持有的所有锁,对每一把锁，找到其 owner（即被当前任务阻塞的下游任务）,递归
+ */
 void restore_priority_chain(struct task_struct *task) {
     struct rb_task_info *info = get_task_info(task);
     if (!info) return;
@@ -261,6 +271,12 @@ void restore_priority_chain(struct task_struct *task) {
     }
 }
 
+///在优先级继承链断裂时，让任务的优先级恢复到“应该有的”状态，既不是盲目降级，也不是一直保持提升
+/*
+ * 合并所有持有锁的最高等待者优先级，得到应继承的优先级
+ * 否则，如果 original_prio 有效且当前优先级与 original_prio 不同，则恢复到 original_prio，并清空 original_prio
+ * 遍历 held_locks 红黑树，唤醒每把锁的最高优先级等待者,返回是否发生了优先级恢复或降级
+ */
 bool restore_priority(struct task_struct *task) {
     struct rb_task_info *info;
     int inherited;
@@ -302,6 +318,7 @@ bool restore_priority(struct task_struct *task) {
 
 }
 
+///初始化互斥锁
 void rb_mutex_init(struct rb_mutex *mutex) {
     mutex->owner = NULL;
     mutex->waiters = RB_ROOT;
@@ -348,6 +365,10 @@ static int rb_mutex_detect_deadlock(struct rb_mutex *mutex, struct task_struct *
     return 0;
 }
 
+///检查死锁链路
+/*
+ * 遍历任务的 blocked_lock 链，检查是否存在环路
+ */
 int check_deadlock_chain(struct rb_mutex *mutex, struct task_struct *self) {
     struct task_struct *cur = self;
     int depth = 0;
