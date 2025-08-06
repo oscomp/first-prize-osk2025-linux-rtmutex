@@ -1,4 +1,4 @@
-obj-m := rwsem_test.o
+obj-m += mutex_test.o
 
 KDIR := /lib/modules/$(shell uname -r)/build
 PWD  := $(shell pwd)
