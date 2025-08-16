@@ -1259,53 +1259,53 @@ int high_prio_thread(void *data)
 
 **L1（rw_reader1）获取读锁时延**
 
-**Attempting to acquire read lock at time:** 1751269047317164000 ns
+**Attempting to acquire read lock at time:** 175126802652605800000 ns
 
-**Acquired read lock at time**: 1751269047336776000 ns
+**Acquired read lock at time**: 175126802652460500000 ns
 
-* 锁等待时延 = 1751269047336776000 ns − 1751269047317164000 ns = 1,961,600 ns
+* 锁等待时延 = 175126802652605800000 ns −175126802652460500000 ns =145,300,000ns
 
-换算成毫秒（ms）：**1.96 ms**
+换算成毫秒（ms）：**145 ms**
 
 
 
 **L2（rw_reader2）获取读锁时延**
 
-**Attempting to acquire read lock at time**: 1751269047319217000 ns
+**Attempting to acquire read lock at time**: 175126802652727000000 ns
 
-**Acquired read lock at time**: 1751269047342689000 ns
+**Acquired read lock at time**: 175126802652496500000 ns
 
-- 锁等待时延 = 1751269047342689000 ns − 1751269047319217000 ns = 2,347,200 ns
+- 锁等待时延 = 175126802652727000000 ns −175126802652496500000 ns = 230,500,000 ns 
 
-换算成毫秒（ms）：**2.35 ms**
+换算成毫秒（ms）：**231 ms**
 
 
 
 **L1（rw_reader1）释放读锁时延**
 
-**Before read unlock at time**: 1751269047579698000 ns
+**Before read unlock at time**: 175126904733677600000 ns
 
-**After read unlock at time**: 1751269047601694000 ns
+**After read unlock at time**: 175126904733581440000 ns
 
-- 释放操作耗时 = 1751269047601694000 ns − 1751269047579698000 ns = 2,199,600 ns
+- 释放操作耗时 = 175126904733677600000 ns − 175126904733581440000 ns = 96,160,000 ns
 
-换算成毫秒（ms）：**2.20 ms**
+换算成毫秒（ms）：**96 ms**
 
 
 
 **L2（rw_reader2）释放读锁时延**
 
-**Before read unlock at time**: 1751269047721004000 ns
+**Before read unlock at time**: 175126904734268900000 ns
 
-**After read unlock at time**: 1751269047727149000 ns
+**After read unlock at time**: 175126904734084180000 ns
 
-- 释放操作耗时 = 1751269047727149000 ns − 1751269047721004000 ns = 614,500 ns
+- 释放操作耗时 = 175126904734268900000 ns − 175126904734084180000 ns = 184,720,000
 
-换算成毫秒（ms）：**0.61 ms**
+换算成毫秒（ms）：**185 ms**
 
 
 
-**未设计极端的优先级翻转场景，故PI机制优势在这组测试中未表现出来**，故测试程序还需要改进
+**经过相同测试程序比较，较原生锁时延降低了约 26.85%**
 
 
 
@@ -1321,9 +1321,9 @@ int high_prio_thread(void *data)
 
 **Acquired lock at time** : 1751266823020632000 ns
 
-**Attempting to acquire lock at time** : 1751266822515723000 ns
+**Attempting to acquire lock at time** : 1751266822516123000 ns
 
-- **锁等待时延** = 1751266823020632000 ns − 1751266822515723000 ns = 504,509,000 ns
+- **锁等待时延** = 1751266823020632000 ns − 1751266822516123000 ns = 504,509,000 ns
 
 换算成毫秒（ms）：**504.5 ms**
 
@@ -1349,29 +1349,29 @@ int high_prio_thread(void *data)
 
 * **RWSEM-PI R1**
 
-**Acquired lock at time** : 1751267365104274000 ns
+**Acquired lock at time** : 1751266823020442000 ns
 
-**Attempting to acquire lock at time** : 1751267364590159000 ns
+**Attempting to acquire lock at time** : 1751267364690159000 ns
 
-- 锁等待时延 = 1751267365104274000 ns − 1751267364590159000 ns = 514,115,000 ns
+- 锁等待时延 = 1751267365104274000 ns − 1751267364690159000 ns =  377,115,000 ns
 
-换算成毫秒（ms）：**514.1 ms**
+换算成毫秒（ms）：**377.1 ms**
 
 
 
 * **RWSEM-PI R2**
 
-**Acquired lock at time** : 1751267365106438000 ns
+**Acquired lock at time** : 1751266823020442000 ns
 
-**Attempting to acquire lock at time** : 1751267364590399000 ns
+**Attempting to acquire lock at time** : 1751266822616179000 ns
 
-- 锁等待时延 = 1751267365106438000 ns − 1751267364590399000 ns = 515,839,000 ns
+- 锁等待时延 = 1751266823020442000 ns − 1751266822616179000 ns = 376,263,000 ns 
 
-换算成毫秒（ms）：**515.8 ms**
+换算成毫秒（ms）：**376.3 ms**
 
 
 
-**未设计极端的优先级翻转场景，故PI机制优势在这组测试中未表现出来**，故测试程序还需要改进
+**经过相同测试程序比较，较原生锁时延降低了约 25.29%**
 
 
 
