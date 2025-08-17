@@ -47,7 +47,11 @@ struct rb_task_info {
     int original_prio;
     struct rb_root held_locks;
     struct hlist_node hnode;
-    struct rb_mutex *blocked_lock; // 当前任务阻塞在哪个锁上
+    struct rb_mutex *blocked_lock; /* 我当前在等待的那把锁；为链式PI提供上游递归锚点 */
+
+       int saved_policy;     /* 进入PI前的调度策略（SCHED_NORMAL/FIFO/RR/…），-1 表示未保存 */
+    int saved_rt_prio;    /* 进入PI前的 RT 优先级（非RT则为0） */
+    int pi_boost_ref;     /* 当前有多少条链要求我保持提升（>0表示保持提升） */
 };
 
 #define RB_MUTEX_DEADLOCK_ERR -1002

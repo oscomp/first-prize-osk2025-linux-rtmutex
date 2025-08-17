@@ -1,4 +1,7 @@
 #include <linux/sched.h>
+#include <linux/sched/rt.h>     /* SCHED_FIFO / sched_setscheduler_nocheck */
+#include <linux/sched/types.h>  /* struct sched_param */
+#include <linux/smp.h>          /* smp_send_reschedule */
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
@@ -9,12 +12,14 @@
 #include <linux/jiffies.h>
 #include <linux/errno.h>
 #include <linux/sched/signal.h>
-#include <../include/linux/rb_mutex.h>
+#include <linux/sched/task.h>
+#include <linux/wait.h>
+#include <linux/rb_mutex.h>
 
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("ldfnewbie + ChatGPT");
+MODULE_AUTHOR("ldfnewbie");
 MODULE_DESCRIPTION("RB-Tree Mutex System with Dynamic Instances, Priority Inheritance, and Exported Interface");
-
+/* 提前做文件域声明，避免在函数体内 mixed-decl 警告；4.19-rt 上为 GPL 导出 */
 #define RB_TASK_TABLE_BITS 6
 static DEFINE_HASHTABLE(rb_task_table, RB_TASK_TABLE_BITS);
 static DEFINE_SPINLOCK(rb_task_table_lock);
@@ -40,7 +45,24 @@ struct rb_held_lock *find_held_lock(struct rb_root *root, struct rb_mutex *mutex
     }
     return NULL;
 }
+static inline void rb_force_resched_task(struct task_struct *p)
+{
+    if (!p)
+        return;
+    if (READ_ONCE(p->on_rq))
+        kick_process(p);          /* 目标在 rq：踢其所在 CPU 立即重调度 */
+    else
+        wake_up_process(p);       /* 目标休眠：唤醒入队 */
+    smp_send_reschedule(task_cpu(p));          /* 目标 CPU 强制 resched */
+    smp_send_reschedule(raw_smp_processor_id());  /* 当前 CPU 也强制 resched */
+}
 
+/* H/解锁侧的“usleep 风格”让渡：保证产生一次上下文切换窗口 */
+static inline void rb_sleep_one_tick(void)
+{
+    set_current_state(TASK_UNINTERRUPTIBLE);
+    schedule_timeout(1);  /* 睡 1 个 jiffy */
+}
 ///在某个任务的 held_locks 红黑树中插入一把新持有的锁
 /*
  * info->指向该任务的锁信息结构体，mutex->要插入的锁对象，top_prio->该锁的最高等待者优先级
@@ -112,13 +134,12 @@ void remove_held_lock(struct rb_task_info *info, struct rb_mutex *mutex) {
 void update_top_waiter_prio(struct rb_mutex *mutex) {
     struct rb_mutex_waiter *top = rb_mutex_top_waiter(mutex);
     int top_prio = top ? top->prio : -1;
-
+    struct rb_task_info *owner_info;
+    struct rb_held_lock *hl;
     if (!mutex->owner) return;
-
-    struct rb_task_info *owner_info = get_task_info(mutex->owner);
+    owner_info = get_task_info(mutex->owner);
     if (!owner_info) return;
-
-    struct rb_held_lock *hl = find_held_lock(&owner_info->held_locks, mutex);
+    hl = find_held_lock(&owner_info->held_locks, mutex);
     if (hl) {
         hl->top_waiter_prio = top_prio;
     }
@@ -142,21 +163,77 @@ struct rb_task_info *get_task_info(struct task_struct *task) {
 struct rb_task_info *ensure_task_info(struct task_struct *task) {
     struct rb_task_info *info;
     unsigned long flags;
-
     spin_lock_irqsave(&rb_task_table_lock, flags);
     info = get_task_info(task);
-    if (!info) {
-        info = kmalloc(sizeof(*info), GFP_ATOMIC);
-        if (info) {
-            info->task = task;
-            info->waiting_on = NULL;
-            info->original_prio = -1;
-            info->held_locks = RB_ROOT;
-            hash_add(rb_task_table, &info->hnode, (unsigned long)task);
-        }
+    if (info) {
+        spin_unlock_irqrestore(&rb_task_table_lock, flags);
+        return info;
+    }
+       info = kmalloc(sizeof(*info), GFP_ATOMIC);
+    if (info) {
+        info->task = task;
+        info->waiting_on = NULL;
+        info->original_prio = -1;
+        info->held_locks = RB_ROOT;
+        info->blocked_lock = NULL; /* 关键初始化 */
+        info->saved_policy = -1;
+        info->saved_rt_prio = 0;
+        info->pi_boost_ref = 0;
+        hash_add(rb_task_table, &info->hnode, (unsigned long)task);
     }
     spin_unlock_irqrestore(&rb_task_table_lock, flags);
+
     return info;
+}
+
+/* === 方案A：调度器级别的提升（进入 SCHED_FIFO 并设置较高 RT prio） ===
++ * 说明：不要在关中断/raw 自旋锁持有期间调用；允许跨CPU，被提升任务所在CPU会被 IPI 触发重调度。
++ */
+static void rb_apply_pi_boost(struct task_struct *task, int rt_prio)
+{
+    struct rb_task_info *info = ensure_task_info(task);
+    struct sched_param sp;
+    if (!info) return;
+
+    sp.sched_priority = rt_prio;
+
+    if (info->pi_boost_ref == 0) {
+        info->saved_policy = task->policy;
+        info->saved_rt_prio = (task->policy == SCHED_FIFO || task->policy == SCHED_RR)
+                                ? task->rt_priority : 0;
+    }
+    info->pi_boost_ref++;
+
+    /* 1) 提升到更高的 RT 优先级 */
+    sched_setscheduler_nocheck(task, SCHED_FIFO, &sp);
+    /* 2) 立刻强制重调度（不依赖 yield_to 等） */
+    rb_force_resched_task(task);
+
+    /* 3) 若同核（owner 与当前在同一 CPU），当前线程主动“睡 1 tick”
+     *    这在 SCHED_FIFO 单核场景能最直接地把时间片让给 owner
+     */
+    if (task_cpu(task) == raw_smp_processor_id())
+        rb_sleep_one_tick();
+}
+
+/* === 方案A：撤销一次提升；引用计数归零时恢复到原策略/优先级 === */
+static void rb_remove_pi_boost(struct task_struct *task)
+{
+    struct rb_task_info *info = get_task_info(task);
+    struct sched_param sp; /* C90：声明放在块首 */
+    if (!info || info->pi_boost_ref <= 0)
+        return;
+    info->pi_boost_ref--;
+    if (info->pi_boost_ref > 0)
+        return; /* 仍有其它链路在请求保持提升 */
+    if (info->saved_policy < 0)
+        return; /* 未保存过，直接返回 */
+    sp.sched_priority = info->saved_rt_prio;
+    sched_setscheduler_nocheck(task, info->saved_policy, &sp);
+       /* 恢复后同样触发一次调度，避免“迟迟不切走” */
+     rb_force_resched_task(task);
+    /* 降权后也让当前线程睡 1 tick，促成切走 */
+    rb_sleep_one_tick();
 }
 
 //------------------------------------------------------------------------------------------------------------------
@@ -202,22 +279,27 @@ void rb_mutex_dequeue(struct rb_mutex *mutex, struct rb_mutex_waiter *waiter) {
 
 ///处理多级锁依赖,递归优先级继承链
 void propagate_priority_chain(struct task_struct *task, int new_prio) {
-    struct rb_task_info *info = get_task_info(task);
+    struct rb_task_info *info = ensure_task_info(task);
     if (!info) return;
 
     // 提升当前任务优先级
-    if (new_prio < task->prio) {
-        if (info->original_prio == -1) // -1表还没有保存过原始优先级，即保存第一次提升前的优先级
-            info->original_prio = task->prio;
-        task->prio = new_prio;
-        pr_info("[rb_mutex] %s inherits prio %d (from %d)\n", task->comm, new_prio, info->original_prio == -1 ? task->prio : info->original_prio);
-        wake_up_process(task);
-    }
+    // if (new_prio < task->prio) {
+    //     if (info->original_prio == -1) // -1表还没有保存过原始优先级，即保存第一次提升前的优先级
+    //         info->original_prio = task->prio;
+    //     task->prio = new_prio;
+    //     pr_info("[rb_mutex] %s inherits prio %d (from %d)\n", task->comm, new_prio, info->original_prio == -1 ? task->prio : info->original_prio);
+    //     wake_up_process(task);
+    // }
+    rb_apply_pi_boost(task, new_prio);
 
     // 递归传递给 blocked_lock 的 owner
     // 如果当前任务正被某个锁阻塞（blocked_lock 非空），并且该锁有持有者（owner 非空），则递归传播优先级
-    if (info->blocked_lock && info->blocked_lock->owner) {
-        propagate_priority_chain(info->blocked_lock->owner, new_prio);
+      if (info->blocked_lock) {
+        struct rb_mutex *up_lock = info->blocked_lock;
+        if (up_lock->owner && up_lock->owner != task) {
+            /* 继续向“owner 的 owner”传播 */
+            propagate_priority_chain(up_lock->owner, new_prio);
+        }
     }
 }
 
@@ -252,22 +334,36 @@ bool task_still_blocking_others(struct task_struct *task) {
 void restore_priority_chain(struct task_struct *task) {
     struct rb_task_info *info = get_task_info(task);
     if (!info) return;
-
+    struct rb_node *node; /* 若不使用也不报错 */
     // 恢复当前任务优先级
-    if (info->original_prio != -1) {
-        pr_info("[rb_mutex] %s restore prio to %d\n", task->comm, info->original_prio);
-        task->prio = info->original_prio;
-        info->original_prio = -1;
-    }
+    // if (info->original_prio != -1) {
+    //     pr_info("[rb_mutex] %s restore prio to %d\n", task->comm, info->original_prio);
+    //     task->prio = info->original_prio;
+    //     info->original_prio = -1;
+    // }
+    rb_remove_pi_boost(task);
 
     // 递归恢复链路下游
-    struct rb_node *node = rb_first(&info->held_locks);
-    while (node) {
-        struct rb_held_lock *hl = rb_entry(node, struct rb_held_lock, node);
-        if (hl->mutex->owner) {
-            restore_priority_chain(hl->mutex->owner);
+    node = rb_first(&info->held_locks);
+       /* 递归恢复链路下游：遍历“我持有的每把锁”的等待者集合 */
+    {
+        struct rb_node *ln;
+        for (ln = rb_first(&info->held_locks); ln; ln = rb_next(ln)) {
+            struct rb_held_lock *hl;
+            struct rb_mutex *m;
+            struct rb_node *wn;
+            hl = rb_entry(ln, struct rb_held_lock, node);
+            m = hl->mutex;
+            if (!m) continue;
+            for (wn = rb_first(&m->waiters); wn; wn = rb_next(wn)) {
+                struct rb_mutex_waiter *w;
+                struct task_struct *blocked;
+                w = rb_entry(wn, struct rb_mutex_waiter, node);
+                blocked = w->task;
+                if (!blocked || blocked == task) continue;
+               restore_priority_chain(blocked);
+            }
         }
-        node = rb_next(node);
     }
 }
 
@@ -344,13 +440,13 @@ static int rb_mutex_detect_deadlock(struct rb_mutex *mutex, struct task_struct *
     char mermaid[1024] = "graph TD; ";
     int moffset = strlen(mermaid);
     char prev_node[64];
+    char lock_node[64], owner_node[64];
     snprintf(prev_node, sizeof(prev_node), "T%d", self->pid);
     moffset += snprintf(mermaid+moffset, sizeof(mermaid)-moffset, "%s[\"%s(pid=%d)\"]", prev_node, self->comm, self->pid);
     offset += snprintf(chain+offset, sizeof(chain)-offset, "%s(pid=%d)", self->comm, self->pid);
     while (cur_mutex && (owner = cur_mutex->owner)) {
         owner_info = get_task_info(owner);
         offset += snprintf(chain+offset, sizeof(chain)-offset, " -> [lock %p] -> %s(pid=%d)", cur_mutex, owner->comm, owner->pid);
-        char lock_node[64], owner_node[64];
         snprintf(lock_node, sizeof(lock_node), "L%p", cur_mutex);
         snprintf(owner_node, sizeof(owner_node), "T%d", owner->pid);
         moffset += snprintf(mermaid+moffset, sizeof(mermaid)-moffset, "; %s-->|lock %p|%s; %s[\"lock %p\"]", prev_node, cur_mutex, owner_node, lock_node, cur_mutex);
@@ -418,8 +514,9 @@ int check_deadlock_chain(struct rb_mutex *mutex, struct task_struct *self) {
  */
 int rb_mutex_lock(struct rb_mutex *mutex) {
     DEFINE_WAIT(wait);
-    struct rb_mutex_waiter self; // 内核等待队列节点，用于后续阻塞/唤醒当前任务
-    struct rb_task_info *info = ensure_task_info(current); // 获取当前任务的 rb_task_info 结构体,如果没有则分配并初始化一个
+    struct rb_mutex_waiter self; /* 等待队列节点 */
+    struct rb_task_info *info;   /* 任务扩展信息 */
+    info = ensure_task_info(current);
 
     // --- 死锁检测 ---
     spin_lock(&mutex->lock);
@@ -427,7 +524,7 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         spin_unlock(&mutex->lock);
         return RB_MUTEX_DEADLOCK_ERR;
     }
-    self.task = current;
+     self.task = current;
     self.prio = current->prio;
     INIT_LIST_HEAD(&self.list);
 
@@ -447,8 +544,18 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         info->waiting_on = mutex;
         info->blocked_lock = mutex; // 进入等待时设置阻塞标记
     }
-    propagate_priority_chain(mutex->owner, current->prio); // 递归传播优先级继承链，提升 owner 及其上游 owner 的优先级
-    spin_unlock(&mutex->lock);
+    // propagate_priority_chain(mutex->owner, current->prio); // 递归传播优先级继承链，提升 owner 及其上游 owner 的优先级
+    // spin_unlock(&mutex->lock);
+        /* 提升 owner：不要在自旋锁内调用调度器API，先取指针，解锁后再提升 */
+    {
+        struct task_struct *owner;
+        int rtprio;
+        owner = mutex->owner;
+        rtprio = current->rt_priority ? current->rt_priority : current->prio;
+        spin_unlock(&mutex->lock);
+        if (owner)
+            propagate_priority_chain(owner, rtprio);
+    }
 
     // 无限循环，直到当前任务获得锁为止
     for (;;) {
@@ -468,7 +575,9 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         }
         // 解锁互斥锁结构体,调用 schedule()，让出 CPU，当前任务进入休眠，等待被唤醒
         spin_unlock(&mutex->lock);
-        schedule();
+        /* 模仿 usleep：设置不可中断睡眠 + 超时，必然产生一次切换 */
+        set_current_state(TASK_UNINTERRUPTIBLE);
+        schedule_timeout(1);   /* 睡 1 个 jiffy，给 owner 真实运行窗口 */
     }
     // 退出等待队列，恢复任务状态
     finish_wait(&mutex->wait_queue, &wait); // Linux 内核中的一个等待队列辅助函数，用于将当前任务从等待队列中移除，并恢复其调度状态
@@ -495,9 +604,11 @@ int rb_mutex_lock(struct rb_mutex *mutex) {
         短暂让出 CPU
  */
 void rb_mutex_unlock(struct rb_mutex *mutex) {
-    struct rb_task_info *info = get_task_info(current);
+    struct rb_task_info *info;
     struct rb_mutex_waiter *next = NULL;
-    bool need_restore = false; // need_restore 标记是否需要恢复优先级
+    bool need_restore = false;          /* 标记是否需要恢复优先级 */
+    struct task_struct *next_task = NULL;  /* 锁外唤醒/定向让路 */
+   info = get_task_info(current);
 
     // 检查当前任务是否是锁的 owner，只有owner才能解锁
     spin_lock(&mutex->lock);
@@ -518,20 +629,27 @@ void rb_mutex_unlock(struct rb_mutex *mutex) {
     // 如果等待队列不为空：唤醒等待队列中优先级最高的等待者
     if (!RB_EMPTY_ROOT(&mutex->waiters)) {
         next = rb_mutex_top_waiter(mutex);
-        if (next && next->task)
-            wake_up_process(next->task);
+        if (next)
+            next_task = next->task;  /* 锁外再唤醒/让路 */
     }
+ 
 
     spin_unlock(&mutex->lock);
 
+   if (next_task)
+        rb_force_resched_task(next_task);
+    /* 锁外唤醒下一等待者并强制抢占检查 */
+
     // 递归恢复优先级（need_restore判断可选）
-    if (need_restore) {
+     if (need_restore) {
+
         restore_priority_chain(current);
+        /* 主动睡一下，效果更直观（保证产生一次切换） */
         set_current_state(TASK_UNINTERRUPTIBLE);
-        schedule_timeout(usecs_to_jiffies(20));
-        __set_current_state(TASK_RUNNING);
-    }
+        rb_sleep_one_tick();
+     }
 }
+
 
 ///尝试获取锁，不阻塞，成功返回1，失败返回0
 /*
@@ -571,8 +689,10 @@ int rb_mutex_trylock(struct rb_mutex *mutex) {
 int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
     DEFINE_WAIT(wait);
     struct rb_mutex_waiter self;
-    struct rb_task_info *info = ensure_task_info(current);
-    unsigned long deadline = jiffies + msecs_to_jiffies(timeout_ms);
+    struct rb_task_info *info;
+    unsigned long deadline;
+    info = ensure_task_info(current);
+    deadline = jiffies + msecs_to_jiffies(timeout_ms);
 
     // --- 死锁检测 ---
     spin_lock(&mutex->lock);
@@ -601,10 +721,22 @@ int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
     }
 
     rb_mutex_enqueue(mutex, &self);
-    if (info) info->waiting_on = mutex;
-    propagate_priority_chain(mutex->owner, current->prio);
-    spin_unlock(&mutex->lock);
-
+    // if (info) info->waiting_on = mutex;
+    // propagate_priority_chain(mutex->owner, current->prio);
+    // spin_unlock(&mutex->lock);
+    if (info) {
+        info->waiting_on = mutex;
+        info->blocked_lock = mutex; /* 设置阻塞标记，便于上游链路递归 */
+    }
+    {
+        struct task_struct *owner;
+        int rtprio;
+        owner = mutex->owner;
+        rtprio = current->rt_priority ? current->rt_priority : current->prio;
+        spin_unlock(&mutex->lock);
+        if (owner)
+            propagate_priority_chain(owner, rtprio);
+    }
     for (;;) {
         prepare_to_wait(&mutex->wait_queue, &wait, TASK_UNINTERRUPTIBLE);
 
@@ -614,6 +746,7 @@ int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
             mutex->owner = current;
             if (info) {
                 info->waiting_on = NULL;
+                info->blocked_lock = NULL; /* 获得锁后清空阻塞标记 */
                 insert_held_lock(info, mutex, rb_mutex_top_waiter(mutex) ? rb_mutex_top_waiter(mutex)->prio : -1);
             }
             spin_unlock(&mutex->lock);
@@ -626,11 +759,16 @@ int rb_mutex_lock_timeout(struct rb_mutex *mutex, unsigned long timeout_ms) {
             rb_mutex_dequeue(mutex, &self);
             spin_unlock(&mutex->lock);
 
-            if (info) info->waiting_on = NULL;
+                   if (info) {
+                info->waiting_on = NULL;
+               info->blocked_lock = NULL; /* 超时退出：清理阻塞标记 */
+            }
             finish_wait(&mutex->wait_queue, &wait);
             return -ETIMEDOUT;
         }
 
+        /* 模仿 usleep：不可中断睡眠 10ms，留出调度窗口 */
+        set_current_state(TASK_UNINTERRUPTIBLE);
         schedule_timeout(msecs_to_jiffies(10));
     }
 
